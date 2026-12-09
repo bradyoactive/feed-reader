@@ -9,7 +9,7 @@ import { FeedIcon } from './FeedIcon';
 import { routeHash, scopeKey } from '../lib/route';
 import { AddFeedDialog } from './AddFeedDialog';
 import { showFeedDetails } from './FeedDetails';
-import { FeedMenu, UnsubscribeConfirm, useUnsubscribeFeed } from './FeedMenu';
+import { FeedMenu } from './FeedMenu';
 import { loadPref, loadTheme, savePref, saveTheme, type ConnectionConfig, type Theme } from '../lib/storage';
 
 interface Props {
@@ -82,19 +82,15 @@ interface FeedRowProps {
   feed: Feed;
   href: string;
   selected: boolean;
-  /** Its unsubscribe confirmation is open. */
-  confirming: boolean;
   count: string;
   touch?: boolean;
   onPick?: () => void;
-  onUnsubscribe(feed: Feed): void;
 }
 
 /** A feed in the sidebar. Right-click or long-press opens its menu. */
-function FeedRow({ feed, href, selected, confirming, count, touch, onPick, onUnsubscribe }: FeedRowProps) {
-  const online = useOnline();
+function FeedRow({ feed, href, selected, count, touch, onPick }: FeedRowProps) {
   return (
-    <FeedMenu feed={feed} onDetails={(f) => showFeedDetails(f.id)} onUnsubscribe={onUnsubscribe} disabled={!online}>
+    <FeedMenu feed={feed} onDetails={(f) => showFeedDetails(f.id)}>
       <a
         href={href}
         onClick={() => onPick?.()}
@@ -102,7 +98,7 @@ function FeedRow({ feed, href, selected, confirming, count, touch, onPick, onUns
         // No text selection on long-press; the menu trigger also turns off the iOS link preview.
         className={`flex ${touch ? 'h-11 rounded-full' : 'h-[34px] rounded-lg'} items-center gap-2.5 px-2.5 text-[13.5px] no-underline select-none data-[state=open]:ring-[1.5px] data-[state=open]:ring-accent data-[state=open]:ring-inset ${
           selected ? 'bg-sel-bg text-sel-fg' : 'text-text hover:bg-seg-bg'
-        } ${confirming ? 'ring-[1.5px] ring-accent ring-inset' : ''}`}
+        }`}
       >
         <FeedIcon feed={feed} feedId={feed.id} className="h-[18px] w-[18px] rounded-[5px]" letterClass="text-[10px]" />
         <span className="min-w-0 flex-1 truncate">{feed.title}</span>
@@ -116,10 +112,8 @@ export function Sidebar({ scope, filter, connection, onPick, touch }: Props) {
   const model = useSidebarModel();
   const counts = useSidebarCounts(filter);
   const { sync } = useActions();
-  const unsubscribe = useUnsubscribeFeed(scope, filter);
   const { open, toggle, ensure } = useOpenCategories();
   const [adding, setAdding] = useState(false);
-  const [confirming, setConfirming] = useState<Feed | null>(null);
   // Shared by every sidebar (desktop and the phone drawer), and covers the initial load too.
   const { last, syncing } = useSyncState();
   const synced = useRelativeTime(last);
@@ -186,17 +180,6 @@ export function Sidebar({ scope, filter, connection, onPick, touch }: Props) {
         filter={filter}
         onSubscribed={onPick}
       />
-      {confirming && (
-        <UnsubscribeConfirm
-          feed={confirming}
-          onClose={() => setConfirming(null)}
-          onConfirm={() => {
-            const feed = confirming;
-            setConfirming(null);
-            unsubscribe(feed);
-          }}
-        />
-      )}
 
       <nav aria-label="Feeds" className="-mx-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3">
         <a
@@ -254,11 +237,9 @@ export function Sidebar({ scope, filter, connection, onPick, touch }: Props) {
                         feed={f}
                         href={routeHash({ kind: 'feed', id: f.id }, filter)}
                         selected={isSel({ kind: 'feed', id: f.id })}
-                        confirming={confirming?.id === f.id}
                         count={blank(counts[f.id])}
                         touch={touch}
                         onPick={onPick}
-                        onUnsubscribe={setConfirming}
                       />
                     ))}
                   </div>

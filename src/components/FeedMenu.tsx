@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import * as ContextMenu from '@radix-ui/react-context-menu';
-import { CircleMinus, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import type { Feed, Filter, Scope } from '../api/types';
 import { useActions, useSidebarModel, useStarredCounts, useTotalCounts } from '../hooks/data';
 import { navigate, routeHash } from '../lib/route';
 
 const itemClass =
-  'flex h-9 w-full cursor-default items-center gap-2.5 rounded-[7px] px-2.5 text-sm font-medium outline-none data-[disabled]:opacity-40 data-[highlighted]:bg-seg-bg';
+  'flex h-9 w-full cursor-default items-center gap-2.5 rounded-[7px] px-2.5 text-sm font-medium outline-none data-[highlighted]:bg-seg-bg';
 
 /**
  * A feed's menu: right-click (mouse) or long-press (touch) on `children`, which must be a single element
@@ -16,15 +16,10 @@ const itemClass =
 export function FeedMenu({
   feed,
   onDetails,
-  onUnsubscribe,
-  disabled,
   children,
 }: {
   feed: Feed;
   onDetails(feed: Feed): void;
-  onUnsubscribe(feed: Feed): void;
-  /** Offline: unsubscribing needs the server, so the item is shown but can't be picked. */
-  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -39,11 +34,6 @@ export function FeedMenu({
           <ContextMenu.Item onSelect={() => onDetails(feed)} className={`${itemClass} text-text`}>
             <Info size={16} aria-hidden />
             Feed details…
-          </ContextMenu.Item>
-          <ContextMenu.Separator className="mx-1 my-[5px] h-px bg-border" />
-          <ContextMenu.Item disabled={disabled} onSelect={() => onUnsubscribe(feed)} className={`${itemClass} text-err-fg`}>
-            <CircleMinus size={16} aria-hidden />
-            {disabled ? 'Unsubscribe (needs a connection)' : 'Unsubscribe…'}
           </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>
