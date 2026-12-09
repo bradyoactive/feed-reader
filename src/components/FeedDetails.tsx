@@ -244,7 +244,7 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
             title={online ? undefined : 'Unsubscribing needs a connection to your server'}
             className="-ml-2 mr-auto h-[50px] rounded-[14px] px-2 text-[15px] font-semibold text-err-fg enabled:hover:bg-err-bg disabled:opacity-40 md:-ml-3 md:h-10 md:rounded-[10px] md:px-3 md:text-sm"
           >
-            Unsubscribe…
+            Unsubscribe
           </button>
           <SheetClose className={`${footerButton} border-input-border`}>Cancel</SheetClose>
           <button type="submit" disabled={busy || !dirty || !online} className={`${footerButton} border-transparent bg-accent text-on-accent disabled:opacity-50`}>
