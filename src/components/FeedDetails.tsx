@@ -136,133 +136,137 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
   const site = siteUrl.trim() ? withScheme(siteUrl.trim()) : '';
 
   return (
-    <form onSubmit={submit} noValidate className="mt-3 flex flex-col gap-4 md:mt-4 md:gap-[18px]">
-      {/* Who this is, at a glance. */}
-      <div className="flex items-center gap-3 rounded-xl bg-seg-bg px-3.5 py-3">
-        <FeedIcon feed={feed} feedId={feed.id} className="h-10 w-10 rounded-[10px]" letterClass="text-lg" />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-semibold">{feed.title}</span>
-          <span className="truncate text-[12.5px] text-muted2">{[hostOf(feed.siteUrl ?? feed.feedUrl), counts].filter(Boolean).join(' · ')}</span>
+    // The fields scroll; the message and buttons stay put at the bottom.
+    <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+      <div className="-mx-[18px] flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-[18px] pt-3 pb-5 md:-mx-6 md:gap-[18px] md:px-6 md:pt-4">
+        {/* Who this is, at a glance. */}
+        <div className="flex items-center gap-3 rounded-xl bg-seg-bg px-3.5 py-3">
+          <FeedIcon feed={feed} feedId={feed.id} className="h-10 w-10 rounded-[10px]" letterClass="text-lg" />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-[15px] font-semibold">{feed.title}</span>
+            <span className="truncate text-[12.5px] text-muted2">{[hostOf(feed.siteUrl ?? feed.feedUrl), counts].filter(Boolean).join(' · ')}</span>
+          </div>
         </div>
+
+        <Field id="feed-title" label="Name" hint={editable.has('title') ? undefined : readOnlyHint}>
+          <input
+            id="feed-title"
+            autoComplete="off"
+            readOnly={!editable.has('title')}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className={`${inputClass} read-only:text-muted2`}
+          />
+        </Field>
+
+        <Field id="feed-edit-category" label="Category" hint={editable.has('category') ? undefined : readOnlyHint}>
+          <select
+            id="feed-edit-category"
+            value={category}
+            disabled={!editable.has('category')}
+            onChange={(e) => setCategory(e.target.value)}
+            className={`${inputClass} px-3 disabled:text-muted2`}
+          >
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+            {!categories.some((c) => c.id === currentCategory) && <option value={currentCategory}>Uncategorized</option>}
+            <option value={NEW}>New category…</option>
+          </select>
+          {category === NEW && (
+            <input
+              aria-label="New category name"
+              placeholder="New category name"
+              autoFocus
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              className={inputClass}
+            />
+          )}
+        </Field>
+
+        <Field
+          id="feed-edit-url"
+          label="Feed address"
+          hint={editable.has('feedUrl') ? 'Where your server fetches new articles from. Change it if the feed has moved.' : readOnlyHint}
+        >
+          <WithAction action={<CopyButton value={feedUrl.trim()} label="feed address" />}>
+            <input
+              id="feed-edit-url"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              readOnly={!editable.has('feedUrl')}
+              placeholder={editable.has('feedUrl') ? 'https://example.com/feed.xml' : 'Not reported by your server'}
+              value={feedUrl}
+              onChange={(e) => setFeedUrl(e.target.value)}
+              className={`${inputClass} pr-12 read-only:text-muted2`}
+            />
+          </WithAction>
+        </Field>
+
+        <Field id="feed-edit-site" label="Website" hint={editable.has('siteUrl') ? undefined : readOnlyHint}>
+          <WithAction
+            action={
+              <a
+                href={site || undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open website"
+                title="Open website"
+                aria-disabled={!site}
+                className={actionClass}
+              >
+                <ExternalLink size={17} aria-hidden />
+              </a>
+            }
+          >
+            <input
+              id="feed-edit-site"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              readOnly={!editable.has('siteUrl')}
+              placeholder={editable.has('siteUrl') ? 'https://example.com' : 'Not reported by your server'}
+              value={siteUrl}
+              onChange={(e) => setSiteUrl(e.target.value)}
+              className={`${inputClass} pr-12 read-only:text-muted2`}
+            />
+          </WithAction>
+        </Field>
       </div>
 
-      <Field id="feed-title" label="Name" hint={editable.has('title') ? undefined : readOnlyHint}>
-        <input
-          id="feed-title"
-          autoComplete="off"
-          readOnly={!editable.has('title')}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className={`${inputClass} read-only:text-muted2`}
-        />
-      </Field>
-
-      <Field id="feed-edit-category" label="Category" hint={editable.has('category') ? undefined : readOnlyHint}>
-        <select
-          id="feed-edit-category"
-          value={category}
-          disabled={!editable.has('category')}
-          onChange={(e) => setCategory(e.target.value)}
-          className={`${inputClass} px-3 disabled:text-muted2`}
-        >
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.title}
-            </option>
-          ))}
-          {!categories.some((c) => c.id === currentCategory) && <option value={currentCategory}>Uncategorized</option>}
-          <option value={NEW}>New category…</option>
-        </select>
-        {category === NEW && (
-          <input
-            aria-label="New category name"
-            placeholder="New category name"
-            autoFocus
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            className={inputClass}
-          />
+      <div className="-mx-[18px] flex flex-none flex-col gap-3 border-t border-border px-[18px] pt-3 pb-[max(12px,env(safe-area-inset-bottom))] md:-mx-6 md:px-6 md:pt-4 md:pb-0">
+        {error ? (
+          <Notice tone="error" role="alert">
+            {error}
+          </Notice>
+        ) : (
+          !online && dirty && <Notice tone="error">You’re offline. Saving changes needs a connection to your server.</Notice>
         )}
-      </Field>
-
-      <Field
-        id="feed-edit-url"
-        label="Feed address"
-        hint={editable.has('feedUrl') ? 'Where your server fetches new articles from. Change it if the feed has moved.' : readOnlyHint}
-      >
-        <WithAction action={<CopyButton value={feedUrl.trim()} label="feed address" />}>
-          <input
-            id="feed-edit-url"
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            readOnly={!editable.has('feedUrl')}
-            placeholder={editable.has('feedUrl') ? 'https://example.com/feed.xml' : 'Not reported by your server'}
-            value={feedUrl}
-            onChange={(e) => setFeedUrl(e.target.value)}
-            className={`${inputClass} pr-12 read-only:text-muted2`}
-          />
-        </WithAction>
-      </Field>
-
-      <Field id="feed-edit-site" label="Website" hint={editable.has('siteUrl') ? undefined : readOnlyHint}>
-        <WithAction
-          action={
-            <a
-              href={site || undefined}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open website"
-              title="Open website"
-              aria-disabled={!site}
-              className={actionClass}
-            >
-              <ExternalLink size={17} aria-hidden />
-            </a>
-          }
-        >
-          <input
-            id="feed-edit-site"
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            readOnly={!editable.has('siteUrl')}
-            placeholder={editable.has('siteUrl') ? 'https://example.com' : 'Not reported by your server'}
-            value={siteUrl}
-            onChange={(e) => setSiteUrl(e.target.value)}
-            className={`${inputClass} pr-12 read-only:text-muted2`}
-          />
-        </WithAction>
-      </Field>
-
-      {error ? (
-        <Notice tone="error" role="alert">
-          {error}
-        </Notice>
-      ) : (
-        !online && dirty && <Notice tone="error">You’re offline. Saving changes needs a connection to your server.</Notice>
-      )}
-
-      <div className="mt-1 flex flex-col-reverse gap-2 md:flex-row md:items-center md:gap-2.5">
-        <button
-          type="button"
-          onClick={onUnsubscribe}
-          disabled={!online}
-          title={online ? undefined : 'Unsubscribing needs a connection to your server'}
-          className="h-11 rounded-xl text-[15px] font-semibold text-err-fg enabled:hover:bg-err-bg disabled:opacity-40 md:mr-auto md:h-10 md:rounded-[10px] md:px-3 md:text-sm"
-        >
-          Unsubscribe…
-        </button>
-        <SheetClose className="hidden h-10 rounded-[10px] border border-input-border px-4 text-sm font-semibold md:block">Cancel</SheetClose>
-        <button
-          type="submit"
-          disabled={busy || !dirty || !online}
-          className="h-[50px] rounded-[14px] bg-accent text-base font-semibold text-on-accent disabled:opacity-50 md:h-10 md:rounded-[10px] md:px-[18px] md:text-sm"
-        >
-          {busy ? 'Saving…' : 'Save'}
-        </button>
+        <div className="flex items-center gap-2 md:gap-2.5">
+          <button
+            type="button"
+            onClick={onUnsubscribe}
+            disabled={!online}
+            title={online ? undefined : 'Unsubscribing needs a connection to your server'}
+            className="mr-auto h-[50px] rounded-[14px] px-3 text-[15px] font-semibold text-err-fg enabled:hover:bg-err-bg disabled:opacity-40 md:h-10 md:rounded-[10px] md:text-sm"
+          >
+            Unsubscribe…
+          </button>
+          <SheetClose className="hidden h-10 rounded-[10px] border border-input-border px-4 text-sm font-semibold md:block">Cancel</SheetClose>
+          <button
+            type="submit"
+            disabled={busy || !dirty || !online}
+            className="h-[50px] flex-1 rounded-[14px] bg-accent text-base font-semibold text-on-accent disabled:opacity-50 md:h-10 md:flex-none md:rounded-[10px] md:px-[18px] md:text-sm"
+          >
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+        </div>
       </div>
     </form>
   );
@@ -287,7 +291,9 @@ export function FeedDetailsHost({ scope, filter }: { scope: Scope; filter: Filte
         open={!!feed && !confirming}
         onOpenChange={(o) => !o && showFeedDetails(null)}
         title="Feed details"
-        className="max-h-[92dvh] overflow-y-auto px-[18px] md:inset-x-auto md:top-[100px] md:bottom-auto md:left-1/2 md:max-h-[calc(100dvh-140px)] md:w-[500px] md:max-w-[calc(100%-32px)] md:-translate-x-1/2 md:rounded-2xl md:p-6"
+        side="full"
+        // Phones: the whole screen. Desktop: a centred dialog, no taller than the window.
+        className="px-[18px] md:inset-auto md:top-[100px] md:left-1/2 md:max-h-[calc(100dvh-140px)] md:w-[500px] md:max-w-[calc(100%-32px)] md:-translate-x-1/2 md:rounded-2xl md:p-6 md:shadow-2xl"
       >
         {/* Keyed so the form starts from the feed's saved details each time it opens. */}
         {feed && <FeedDetailsForm key={feed.id} feed={feed} onDone={() => showFeedDetails(null)} onUnsubscribe={() => setConfirming(feed)} />}

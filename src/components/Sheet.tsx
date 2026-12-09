@@ -6,14 +6,18 @@ const PANEL = {
   bottom:
     'fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-[20px] bg-bg pt-2 pb-[max(28px,env(safe-area-inset-bottom))] shadow-2xl focus:outline-none',
   left: 'fixed inset-y-0 left-0 z-40 w-[312px] max-w-[85vw] bg-side shadow-2xl focus:outline-none',
+  full: 'fixed inset-0 z-50 flex flex-col bg-bg pt-[max(8px,env(safe-area-inset-top))] focus:outline-none',
 };
 
 interface Props {
   open: boolean;
   onOpenChange(open: boolean): void;
   title: string;
-  /** A bottom sheet (with a grab handle, title and close button) or a drawer from the left (title for screen readers only). */
-  side?: 'bottom' | 'left';
+  /**
+   * A bottom sheet (with a grab handle, title and close button), the whole screen (title and close button; the
+   * content lays itself out below them), or a drawer from the left (title for screen readers only).
+   */
+  side?: 'bottom' | 'full' | 'left';
   /** Added to the panel, e.g. to turn a phone bottom sheet into a centred dialog on desktop. */
   className?: string;
   overlayClassName?: string;
@@ -31,10 +35,10 @@ export function Sheet({ open, onOpenChange, title, side = 'bottom', className = 
       <Dialog.Portal>
         <Dialog.Overlay ref={overlayRef} style={overlayStyle} className={`fixed inset-0 bg-scrim ${side === 'left' ? 'z-30' : 'z-50'} ${overlayClassName}`} />
         <Dialog.Content ref={ref} style={style} aria-describedby={undefined} className={`${PANEL[side]} ${className}`}>
-          {side === 'bottom' ? (
+          {side !== 'left' ? (
             <>
-              <div aria-hidden className="mb-4 h-[5px] w-10 flex-none self-center rounded-full bg-input-border md:hidden" />
-              <div className="flex items-center">
+              {side === 'bottom' && <div aria-hidden className="mb-4 h-[5px] w-10 flex-none self-center rounded-full bg-input-border md:hidden" />}
+              <div className="flex flex-none items-center">
                 <Dialog.Title className="m-0 flex-1 text-lg font-bold md:text-[19px]">{title}</Dialog.Title>
                 <Dialog.Close
                   aria-label="Close"
