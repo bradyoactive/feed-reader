@@ -77,11 +77,10 @@ Behaviour worth knowing:
   feeds listed for the same reason.
 - Marking articles read or starred works without a connection: the change shows at once, is saved on the
   device, and is sent (in order) when the server can be reached again, even after closing the app.
-- **Feed details** (click or tap a feed's name in the bottom bar while reading it; `#/feed/<name>/details`, so
-  Back closes it) shows its
-  name, category, feed address and website, and lets you change them. Miniflux lets you change all four;
-  Google Reader API servers only the name and category, so the addresses are shown read-only there. Unsubscribing
-  is there too.
+- **Feed details**: click or tap a feed's name in the bottom bar while reading it. It shows the feed's name,
+  category, feed address and website, and lets you change them; Unsubscribing is there too. Miniflux lets you
+  change all four; Google Reader API servers only the name and category, so the addresses are read-only there.
+  It has its own address (`#/feed/<name>/details`), so Back closes it.
 - Adding a feed, editing its details and unsubscribing need a connection. Articles open on their own site, which needs one too.
 - **Read above / below** act on the articles loaded in the current view, in on-screen order.
 - **Mark all read** marks the articles loaded in the current view read (anything further down that isn't loaded yet
