@@ -36,6 +36,13 @@ function closeFeedDetails(scope: Scope, filter: Filter) {
 
 const NEW = '__new';
 
+/**
+ * Cancel and Save: the same size. Phones: they share the room beside Unsubscribe equally (so they fit the
+ * narrowest screens). Desktop: a fixed width, wide enough for "Saving…" so Save doesn't change width while it works.
+ */
+const footerButton =
+  'h-[50px] min-w-0 flex-1 rounded-[14px] border text-base font-semibold md:h-10 md:w-[92px] md:flex-none md:rounded-[10px] md:text-sm';
+
 /** A text input with a small button inside its right edge (copy, open). */
 function WithAction({ children, action }: { children: ReactNode; action: ReactNode }) {
   return (
@@ -239,14 +246,8 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
           >
             Unsubscribe…
           </button>
-          <SheetClose className="h-[50px] rounded-[14px] border border-input-border px-3.5 text-base font-semibold md:h-10 md:rounded-[10px] md:px-4 md:text-sm">
-            Cancel
-          </SheetClose>
-          <button
-            type="submit"
-            disabled={busy || !dirty || !online}
-            className="h-[50px] flex-1 rounded-[14px] bg-accent text-base font-semibold text-on-accent disabled:opacity-50 md:h-10 md:flex-none md:rounded-[10px] md:px-[18px] md:text-sm"
-          >
+          <SheetClose className={`${footerButton} border-input-border`}>Cancel</SheetClose>
+          <button type="submit" disabled={busy || !dirty || !online} className={`${footerButton} border-transparent bg-accent text-on-accent disabled:opacity-50`}>
             {busy ? 'Saving…' : 'Save'}
           </button>
         </div>
