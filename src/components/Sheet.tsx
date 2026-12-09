@@ -18,6 +18,13 @@ interface Props {
    * content lays itself out below them), or a drawer from the left (title for screen readers only).
    */
   side?: 'bottom' | 'full' | 'left';
+  /** The X beside the title (bottom and full). Leave it out only when the content has its own way to close. */
+  closeButton?: boolean;
+  /**
+   * Focus the first field when it opens (the default). Off: focus the panel itself, so a form to read first
+   * doesn't open with a field selected and the phone keyboard up.
+   */
+  autoFocus?: boolean;
   /** Added to the panel, e.g. to turn a phone bottom sheet into a centred dialog on desktop. */
   className?: string;
   overlayClassName?: string;
@@ -29,23 +36,39 @@ interface Props {
 }
 
 /** A modal panel that slides in from an edge of the screen. */
-export function Sheet({ open, onOpenChange, title, side = 'bottom', className = '', overlayClassName = '', style, overlayStyle, ref, overlayRef, children }: Props) {
+export function Sheet({ open, onOpenChange, title, side = 'bottom', closeButton = true, autoFocus = true, className = '', overlayClassName = '', style, overlayStyle, ref, overlayRef, children }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay ref={overlayRef} style={overlayStyle} className={`fixed inset-0 bg-scrim ${side === 'left' ? 'z-30' : 'z-50'} ${overlayClassName}`} />
-        <Dialog.Content ref={ref} style={style} aria-describedby={undefined} className={`${PANEL[side]} ${className}`}>
+        <Dialog.Content
+          ref={ref}
+          style={style}
+          aria-describedby={undefined}
+          onOpenAutoFocus={
+            autoFocus
+              ? undefined
+              : (e) => {
+                  e.preventDefault();
+                  (e.currentTarget as HTMLElement | null)?.focus();
+                }
+          }
+          className={`${PANEL[side]} ${className}`}
+        >
           {side !== 'left' ? (
             <>
               {side === 'bottom' && <div aria-hidden className="mb-4 h-[5px] w-10 flex-none self-center rounded-full bg-input-border md:hidden" />}
-              <div className="flex flex-none items-center">
+              {/* As tall as the close button, with or without it. */}
+              <div className="flex min-h-11 flex-none items-center md:min-h-9">
                 <Dialog.Title className="m-0 flex-1 text-lg font-bold md:text-[19px]">{title}</Dialog.Title>
-                <Dialog.Close
-                  aria-label="Close"
-                  className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-full text-muted2 hover:bg-seg-bg md:-mr-2 md:h-9 md:w-9 md:rounded-lg"
-                >
-                  <X size={20} aria-hidden />
-                </Dialog.Close>
+                {closeButton && (
+                  <Dialog.Close
+                    aria-label="Close"
+                    className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-full text-muted2 hover:bg-seg-bg md:-mr-2 md:h-9 md:w-9 md:rounded-lg"
+                  >
+                    <X size={20} aria-hidden />
+                  </Dialog.Close>
+                )}
               </div>
             </>
           ) : (

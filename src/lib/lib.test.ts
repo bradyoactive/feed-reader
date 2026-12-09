@@ -86,6 +86,7 @@ describe('routes', () => {
       scope: { kind: 'category', id: 'user/-/label/Tech News' },
       filter: 'starred',
       ready: true,
+      details: false,
     });
     expect(parseHash('#/feed/kernel-weekly').scope).toEqual({ kind: 'feed', id: '12' });
   });
@@ -95,6 +96,28 @@ describe('routes', () => {
     expect(routeHash({ kind: 'feed', id: '3' }, 'unread')).toBe('#/feed/notes');
     expect(routeHash({ kind: 'feed', id: '20' }, 'unread')).toBe('#/feed/notes-2');
     expect(parseHash('#/feed/notes-2').scope).toEqual({ kind: 'feed', id: '20' });
+  });
+
+  it('opens a feed’s details at <name>/details', () => {
+    setRouteNames(cats, feeds);
+    expect(routeHash({ kind: 'feed', id: '12' }, 'all', true)).toBe('#/feed/kernel-weekly/details?filter=all');
+    expect(routeHash({ kind: 'category', id: '7' }, 'unread', true)).toBe('#/category/cafe-cooking');
+    expect(parseHash('#/feed/kernel-weekly/details?filter=all')).toMatchObject({ scope: { kind: 'feed', id: '12' }, filter: 'all', details: true });
+    expect(parseHash('#/category/cafe-cooking/details')).toMatchObject({ details: false });
+    // A feed that is itself named "details".
+    setRouteNames(cats, [{ id: '9', title: 'Details' }]);
+    expect(parseHash('#/feed/details')).toMatchObject({ scope: { kind: 'feed', id: '9' }, details: false });
+    expect(parseHash('#/feed/details/details')).toMatchObject({ scope: { kind: 'feed', id: '9' }, details: true });
+  });
+
+  it('still resolves a feed’s name from before it was renamed', () => {
+    setRouteNames(cats, feeds);
+    setRouteNames(cats, [{ id: '12', title: 'Kernel Monthly' }, ...feeds.slice(1)]);
+    expect(parseHash('#/feed/kernel-weekly').scope).toEqual({ kind: 'feed', id: '12' });
+    expect(routeHash({ kind: 'feed', id: '12' }, 'unread')).toBe('#/feed/kernel-monthly');
+    // Once another feed takes the old name, it's that feed's.
+    setRouteNames(cats, [{ id: '12', title: 'Kernel Monthly' }, { id: '40', title: 'Kernel Weekly' }]);
+    expect(parseHash('#/feed/kernel-weekly').scope).toEqual({ kind: 'feed', id: '40' });
   });
 
   it('is not ready until names are known, and still accepts old id links', () => {
@@ -107,7 +130,7 @@ describe('routes', () => {
   });
 
   it('keeps All and Settings as they were', () => {
-    expect(parseHash('#/')).toEqual({ page: 'reader', scope: { kind: 'all' }, filter: 'unread', ready: true });
+    expect(parseHash('#/')).toEqual({ page: 'reader', scope: { kind: 'all' }, filter: 'unread', ready: true, details: false });
     expect(parseHash('#/settings').page).toBe('settings');
     expect(slugify('日本のニュース')).toBe('日本のニュース');
     expect(slugify('!!!')).toBe('untitled');

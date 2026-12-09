@@ -22,7 +22,7 @@ import { navigate, routeHash, scopeExists, scopeKey, setRouteNames, useRoute } f
 import { nextScope } from '../lib/scopes';
 import { loadPref, savePref, type ConnectionConfig } from '../lib/storage';
 import { ArticleList, type NextView } from './ArticleList';
-import { FeedDetailsHost, showFeedDetails } from './FeedDetails';
+import { FeedDetailsHost, openFeedDetails } from './FeedDetails';
 import { clampSidebar, Resizer, SIDEBAR_DEFAULT } from './Resizer';
 import { Sheet } from './Sheet';
 import { Sidebar } from './Sidebar';
@@ -147,7 +147,7 @@ function FilterTabs({ filter, scope }: { filter: Filter; scope: Scope }) {
 }
 
 export function Reader({ connection }: { connection: ConnectionConfig }) {
-  const { page, scope, filter, ready } = useRoute();
+  const { page, scope, filter, ready, details } = useRoute();
   const viewKey = `${scopeKey(scope)}|${filter}`;
   const stableScope = useMemo(() => scope, [viewKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -172,9 +172,9 @@ export function Reader({ connection }: { connection: ConnectionConfig }) {
   useEffect(() => {
     // Leaving for the settings page: this view is about to close, so don't touch the URL.
     if (!ready || page !== 'reader') return;
-    const canonical = scopeExists(scope) ? routeHash(scope, filter) : routeHash({ kind: 'all' }, filter);
+    const canonical = scopeExists(scope) ? routeHash(scope, filter, details) : routeHash({ kind: 'all' }, filter);
     if (decodeURIComponent(location.hash) !== decodeURIComponent(canonical)) location.replace(canonical);
-  }, [page, ready, scope, filter]);
+  }, [page, ready, scope, filter, details]);
 
   // Opening on the default view (All, unread): go to the first category, in sidebar order, with unread
   // articles instead. Decided once, as soon as the categories and unread counts are known; if the
@@ -448,7 +448,7 @@ export function Reader({ connection }: { connection: ConnectionConfig }) {
             </button>
             {/* Phone: the name opens a feed's details, or the drawer for a category or everything. */}
             <button
-              onClick={() => (detailsFeed ? showFeedDetails(detailsFeed) : setDrawerOpen(true))}
+              onClick={() => (detailsFeed ? openFeedDetails(detailsFeed, filter) : setDrawerOpen(true))}
               aria-label={detailsFeed ? `${heading}: feed details` : undefined}
               className="flex h-11 min-w-0 flex-1 flex-col justify-center text-left md:hidden"
             >
@@ -467,7 +467,7 @@ export function Reader({ connection }: { connection: ConnectionConfig }) {
               <h1 className={`m-0 flex max-w-full min-w-0 flex-none text-[17px] font-bold tracking-[-0.01em] ${detailsFeed ? '-ml-2' : ''}`}>
                 {detailsFeed ? (
                   <button
-                    onClick={() => showFeedDetails(detailsFeed)}
+                    onClick={() => openFeedDetails(detailsFeed, filter)}
                     aria-label={`${heading}: feed details`}
                     title="Feed details"
                     className="-my-1 flex max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 hover:bg-seg-bg"
@@ -512,7 +512,7 @@ export function Reader({ connection }: { connection: ConnectionConfig }) {
       >
         <Sidebar scope={scope} filter={filter} connection={connection} touch onPick={closeDrawer} />
       </Sheet>
-      <FeedDetailsHost scope={scope} filter={filter} />
+      <FeedDetailsHost scope={scope} filter={filter} ready={ready} details={details} />
     </div>
   );
 }

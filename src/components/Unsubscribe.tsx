@@ -1,7 +1,7 @@
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
-import type { Feed, Filter, Scope } from '../api/types';
+import type { Feed, Filter } from '../api/types';
 import { useActions, useSidebarModel, useStarredCounts, useTotalCounts } from '../hooks/data';
-import { navigate, routeHash } from '../lib/route';
+import { routeHash } from '../lib/route';
 
 /** "Unsubscribe from X?" — always asked, because the server deletes the feed's articles, starred ones included. */
 export function UnsubscribeConfirm({ feed, onConfirm, onClose }: { feed: Feed; onConfirm(): void; onClose(): void }) {
@@ -41,15 +41,16 @@ export function UnsubscribeConfirm({ feed, onConfirm, onClose }: { feed: Feed; o
   );
 }
 
-/** Unsubscribes from a feed; if you were reading it, moves to the rest of its category (or everything). */
-export function useUnsubscribeFeed(scope: Scope, filter: Filter): (feed: Feed) => void {
+/**
+ * Unsubscribes from the feed being read, and replaces the current page with the rest of its category (or
+ * everything), so Back doesn't return to a feed that's gone.
+ */
+export function useUnsubscribeFeed(filter: Filter): (feed: Feed) => void {
   const { unsubscribe } = useActions();
   const model = useSidebarModel();
   return (feed) => {
     unsubscribe(feed);
-    if (scope.kind === 'feed' && scope.id === feed.id) {
-      const rest = feed.categoryId ? (model?.feedsByCategory.get(feed.categoryId) ?? []).filter((f) => f.id !== feed.id) : [];
-      navigate(routeHash(rest.length && feed.categoryId ? { kind: 'category', id: feed.categoryId } : { kind: 'all' }, filter));
-    }
+    const rest = feed.categoryId ? (model?.feedsByCategory.get(feed.categoryId) ?? []).filter((f) => f.id !== feed.id) : [];
+    location.replace(routeHash(rest.length && feed.categoryId ? { kind: 'category', id: feed.categoryId } : { kind: 'all' }, filter));
   };
 }

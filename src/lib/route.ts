@@ -6,12 +6,14 @@ import type { Filter, Scope } from '../api/types';
  *   #/                       all articles
  *   #/category/<name>        a category, e.g. #/category/tech-news
  *   #/feed/<name>            a feed, e.g. #/feed/kernel-weekly
+ *   #/feed/<name>/details    that feed with its details open over it
  *   …?filter=all|starred     (unread is the default)
  *   #/settings               connection screen
  *
  * Names are slugs of the titles (two feeds with the same title get "-2", "-3"…). They're
  * matched to server ids once the feed list has loaded (see setRouteNames); until then a named
- * route is not `ready`. Older links that used server ids still resolve.
+ * route is not `ready`. Older links that used server ids still resolve, and so do the names a category or
+ * feed had before it was renamed during this visit (the reader then rewrites them to the current name).
  */
 export interface Route {
   page: 'reader' | 'settings';
@@ -19,6 +21,8 @@ export interface Route {
   filter: Filter;
   /** False while a category/feed name in the URL can't be matched to an id yet (feeds still loading). */
   ready: boolean;
+  /** The feed's details are open over it (feed scopes only). */
+  details: boolean;
 }
 
 type Kind = 'category' | 'feed';
@@ -28,6 +32,8 @@ interface Names {
 }
 
 let names: Names | null = null;
+/** Names that items had before they were renamed (old name → id), so links and history entries to them still work. */
+const formerIds: Record<Kind, Map<string, string>> = { category: new Map(), feed: new Map() };
 let namesVersion = 0;
 const listeners = new Set<() => void>();
 
@@ -62,9 +68,17 @@ export function setRouteNames(categories: { id: string; title: string }[] | null
   if (categories && feeds) {
     const c = index(categories);
     const f = index(feeds);
-    names = { slugById: { category: c.slugById, feed: f.slugById }, idBySlug: { category: c.idBySlug, feed: f.idBySlug } };
+    const next: Names = { slugById: { category: c.slugById, feed: f.slugById }, idBySlug: { category: c.idBySlug, feed: f.idBySlug } };
+    for (const kind of ['category', 'feed'] as const) {
+      for (const [slug, id] of names?.idBySlug[kind] ?? []) {
+        if (next.slugById[kind].get(id) !== slug) formerIds[kind].set(slug, id);
+      }
+    }
+    names = next;
   } else {
     names = null;
+    formerIds.category.clear();
+    formerIds.feed.clear();
   }
   namesVersion++;
   listeners.forEach((l) => l());
@@ -72,7 +86,11 @@ export function setRouteNames(categories: { id: string; title: string }[] | null
 
 function resolve(kind: Kind, segment: string): { id: string; ready: boolean } {
   if (!names) return { id: segment, ready: false };
-  const id = names.idBySlug[kind].get(segment) ?? (names.slugById[kind].has(segment) ? segment : undefined);
+  const former = formerIds[kind].get(segment);
+  const id =
+    names.idBySlug[kind].get(segment) ??
+    (names.slugById[kind].has(segment) ? segment : undefined) ??
+    (former != null && names.slugById[kind].has(former) ? former : undefined);
   // An unknown name (e.g. an unsubscribed feed) is "ready" with an id nothing matches; the Reader sends it to All.
   return { id: id ?? segment, ready: true };
 }
@@ -93,18 +111,22 @@ export function parseHash(hash: string): Route {
   });
   const f = new URLSearchParams(query).get('filter');
   const filter: Filter = f === 'all' || f === 'starred' ? f : 'unread';
-  if (parts[0] === 'settings') return { page: 'settings', scope: { kind: 'all' }, filter, ready: true };
+  if (parts[0] === 'settings') return { page: 'settings', scope: { kind: 'all' }, filter, ready: true, details: false };
+  // Names are a single segment, so "/details" after one is the details page (a feed named "details" is #/feed/details).
+  const details = parts[0] === 'feed' && parts.length >= 3 && parts.at(-1) === 'details';
+  if (details) parts.pop();
   if ((parts[0] === 'category' || parts[0] === 'feed') && parts[1]) {
     // GReader ids contain slashes (user/-/label/Tech); old links put them in the URL encoded or not.
     const { id, ready } = resolve(parts[0], parts.slice(1).join('/'));
-    return { page: 'reader', scope: { kind: parts[0], id }, filter, ready };
+    return { page: 'reader', scope: { kind: parts[0], id }, filter, ready, details };
   }
-  return { page: 'reader', scope: { kind: 'all' }, filter, ready: true };
+  return { page: 'reader', scope: { kind: 'all' }, filter, ready: true, details: false };
 }
 
-export function routeHash(scope: Scope, filter: Filter): string {
+/** The URL for a view; `details` (feeds only) opens the feed's details over it. */
+export function routeHash(scope: Scope, filter: Filter, details = false): string {
   const slug = scope.kind === 'all' ? '' : (names?.slugById[scope.kind].get(scope.id) ?? scope.id);
-  const path = scope.kind === 'all' ? '/' : `/${scope.kind}/${encodeURIComponent(slug)}`;
+  const path = scope.kind === 'all' ? '/' : `/${scope.kind}/${encodeURIComponent(slug)}${details && scope.kind === 'feed' ? '/details' : ''}`;
   return `#${path}${filter === 'unread' ? '' : `?filter=${filter}`}`;
 }
 

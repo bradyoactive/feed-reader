@@ -1,44 +1,40 @@
-import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import type { CategoryChoice, Feed, FeedChanges, Filter, Scope } from '../api/types';
 import { describeError, UNCATEGORIZED } from '../api/types';
 import { withScheme } from '../api/http';
-import { useActions, useBackend, useCategories, useFeeds, useStarredCounts, useTotalCounts, useUnreadCounts } from '../hooks/data';
+import { useActions, useBackend, useCategories, useFeeds } from '../hooks/data';
 import { useOnline } from '../lib/network';
+import { navigate, routeHash } from '../lib/route';
 import { toast } from '../lib/toast';
-import { FeedIcon } from './FeedIcon';
 import { UnsubscribeConfirm, useUnsubscribeFeed } from './Unsubscribe';
 import { Sheet, SheetClose } from './Sheet';
 import { Field, inputClass, Notice } from './ui';
 
-// ---- Which feed's details are open (one sheet for the whole screen, opened from the feed's name in the bottom bar) ----
+// ---- Opening and closing: the details are a page in the history (#/feed/<name>/details) ----
 
-let openFeedId: string | null = null;
-const listeners = new Set<() => void>();
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => void listeners.delete(fn);
-};
+/** This visit opened the details itself, so closing them goes back to the entry underneath. */
+let openedHere = false;
 
-/** Opens the details sheet for a feed (null closes it). */
-export function showFeedDetails(feedId: string | null) {
-  openFeedId = feedId;
-  listeners.forEach((l) => l());
+/** Opens a feed's details over it, as a new history entry (Back closes them). */
+export function openFeedDetails(feedId: string, filter: Filter) {
+  openedHere = true;
+  navigate(routeHash({ kind: 'feed', id: feedId }, filter, true));
 }
 
-const useOpenFeedId = () => useSyncExternalStore(subscribe, () => openFeedId);
+/** Back to the feed underneath: the entry it came from, or (opened from a link) the feed's own URL in its place. */
+function closeFeedDetails(scope: Scope, filter: Filter) {
+  if (openedHere) {
+    openedHere = false;
+    history.back();
+  } else {
+    location.replace(routeHash(scope, filter));
+  }
+}
 
 // ---- The sheet ----
 
 const NEW = '__new';
-
-const hostOf = (url: string | undefined) => {
-  try {
-    return url ? new URL(url).hostname.replace(/^www\./, '') : '';
-  } catch {
-    return '';
-  }
-};
 
 /** A text input with a small button inside its right edge (copy, open). */
 function WithAction({ children, action }: { children: ReactNode; action: ReactNode }) {
@@ -79,16 +75,13 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-/** "Name · Category · Feed address · Website", editable where the server allows it, with the feed's counts on top. */
+/** "Name · Category · Feed address · Website", editable where the server allows it. */
 function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone(): void; onUnsubscribe(): void }) {
   const backend = useBackend();
   const editable = backend.editableFeedFields;
   const categories = useCategories() ?? [];
   const { editFeed } = useActions();
   const online = useOnline();
-  const unread = useUnreadCounts()?.[feed.id] ?? 0;
-  const starred = useStarredCounts()[feed.id] ?? 0;
-  const total = useTotalCounts()?.[feed.id];
 
   const currentCategory = feed.categoryId ?? UNCATEGORIZED;
   const [title, setTitle] = useState(feed.title);
@@ -130,24 +123,12 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
   }
 
   const readOnlyHint = 'Your server doesn’t let apps change this.';
-  const counts = [`${unread} unread`, starred > 0 && `${starred} starred`, total != null && `${total} article${total === 1 ? '' : 's'}`]
-    .filter(Boolean)
-    .join(' · ');
   const site = siteUrl.trim() ? withScheme(siteUrl.trim()) : '';
 
   return (
     // The fields scroll; the message and buttons stay put at the bottom.
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="-mx-[18px] flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-[18px] pt-3 pb-5 md:-mx-6 md:gap-[18px] md:px-6 md:pt-4">
-        {/* Who this is, at a glance. */}
-        <div className="flex items-center gap-3 rounded-xl bg-seg-bg px-3.5 py-3">
-          <FeedIcon feed={feed} feedId={feed.id} className="h-10 w-10 rounded-[10px]" letterClass="text-lg" />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[15px] font-semibold">{feed.title}</span>
-            <span className="truncate text-[12.5px] text-muted2">{[hostOf(feed.siteUrl ?? feed.feedUrl), counts].filter(Boolean).join(' · ')}</span>
-          </div>
-        </div>
-
         <Field id="feed-title" label="Name" hint={editable.has('title') ? undefined : readOnlyHint}>
           <input
             id="feed-title"
@@ -254,11 +235,13 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
             onClick={onUnsubscribe}
             disabled={!online}
             title={online ? undefined : 'Unsubscribing needs a connection to your server'}
-            className="mr-auto h-[50px] rounded-[14px] px-3 text-[15px] font-semibold text-err-fg enabled:hover:bg-err-bg disabled:opacity-40 md:h-10 md:rounded-[10px] md:text-sm"
+            className="-ml-2 mr-auto h-[50px] rounded-[14px] px-2 text-[15px] font-semibold text-err-fg enabled:hover:bg-err-bg disabled:opacity-40 md:-ml-3 md:h-10 md:rounded-[10px] md:px-3 md:text-sm"
           >
             Unsubscribe…
           </button>
-          <SheetClose className="hidden h-10 rounded-[10px] border border-input-border px-4 text-sm font-semibold md:block">Cancel</SheetClose>
+          <SheetClose className="h-[50px] rounded-[14px] border border-input-border px-3.5 text-base font-semibold md:h-10 md:rounded-[10px] md:px-4 md:text-sm">
+            Cancel
+          </SheetClose>
           <button
             type="submit"
             disabled={busy || !dirty || !online}
@@ -272,31 +255,34 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
   );
 }
 
-/** The feed details sheet, for whichever feed showFeedDetails opened. Rendered once, by the reader. */
-export function FeedDetailsHost({ scope, filter }: { scope: Scope; filter: Filter }) {
-  const id = useOpenFeedId();
+/** The feed details sheet, open while the URL is a feed's details page (see openFeedDetails). Rendered once, by the reader. */
+export function FeedDetailsHost({ scope, filter, ready, details }: { scope: Scope; filter: Filter; ready: boolean; details: boolean }) {
   const feeds = useFeeds();
-  const feed = id != null ? feeds?.find((f) => f.id === id) : undefined;
+  // A link to a feed that's gone is sent to All by the reader; until names are known, nothing shows.
+  const feed = details && ready && scope.kind === 'feed' ? feeds?.find((f) => f.id === scope.id) : undefined;
   const [confirming, setConfirming] = useState<Feed | null>(null);
-  const unsubscribe = useUnsubscribeFeed(scope, filter);
+  const unsubscribe = useUnsubscribeFeed(filter);
+  const close = () => closeFeedDetails(scope, filter);
 
-  // Gone (unsubscribed elsewhere, or removed by a sync): nothing to show.
+  // Closed some other way (Back, a link): the next close mustn't go back again.
   useEffect(() => {
-    if (id != null && feeds && !feed) showFeedDetails(null);
-  }, [id, feeds, feed]);
+    if (!details) openedHere = false;
+  }, [details]);
 
   return (
     <>
       <Sheet
         open={!!feed && !confirming}
-        onOpenChange={(o) => !o && showFeedDetails(null)}
+        onOpenChange={(o) => !o && close()}
         title="Feed details"
         side="full"
+        closeButton={false}
+        autoFocus={false}
         // Phones: the whole screen. Desktop: a centred dialog, no taller than the window.
         className="px-[18px] md:inset-auto md:top-[100px] md:left-1/2 md:max-h-[calc(100dvh-140px)] md:w-[500px] md:max-w-[calc(100%-32px)] md:-translate-x-1/2 md:rounded-2xl md:p-6 md:shadow-2xl"
       >
         {/* Keyed so the form starts from the feed's saved details each time it opens. */}
-        {feed && <FeedDetailsForm key={feed.id} feed={feed} onDone={() => showFeedDetails(null)} onUnsubscribe={() => setConfirming(feed)} />}
+        {feed && <FeedDetailsForm key={feed.id} feed={feed} onDone={close} onUnsubscribe={() => setConfirming(feed)} />}
       </Sheet>
       {confirming && (
         <UnsubscribeConfirm
@@ -305,7 +291,7 @@ export function FeedDetailsHost({ scope, filter }: { scope: Scope; filter: Filte
           onConfirm={() => {
             const f = confirming;
             setConfirming(null);
-            showFeedDetails(null);
+            // Leaves the details page for the rest of the feed's category (or everything) in its place.
             unsubscribe(f);
           }}
         />
