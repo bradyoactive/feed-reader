@@ -8,8 +8,6 @@ import { offlineLabel, useOnline } from '../lib/network';
 import { FeedIcon } from './FeedIcon';
 import { routeHash, scopeKey } from '../lib/route';
 import { AddFeedDialog } from './AddFeedDialog';
-import { showFeedDetails } from './FeedDetails';
-import { FeedMenu } from './FeedMenu';
 import { loadPref, loadTheme, savePref, saveTheme, type ConnectionConfig, type Theme } from '../lib/storage';
 
 interface Props {
@@ -87,24 +85,21 @@ interface FeedRowProps {
   onPick?: () => void;
 }
 
-/** A feed in the sidebar. Right-click or long-press opens its menu. */
+/** A feed in the sidebar. */
 function FeedRow({ feed, href, selected, count, touch, onPick }: FeedRowProps) {
   return (
-    <FeedMenu feed={feed} onDetails={(f) => showFeedDetails(f.id)}>
-      <a
-        href={href}
-        onClick={() => onPick?.()}
-        aria-current={selected ? 'page' : undefined}
-        // No text selection on long-press; the menu trigger also turns off the iOS link preview.
-        className={`flex ${touch ? 'h-11 rounded-full' : 'h-[34px] rounded-lg'} items-center gap-2.5 px-2.5 text-[13.5px] no-underline select-none data-[state=open]:ring-[1.5px] data-[state=open]:ring-accent data-[state=open]:ring-inset ${
-          selected ? 'bg-sel-bg text-sel-fg' : 'text-text hover:bg-seg-bg'
-        }`}
-      >
-        <FeedIcon feed={feed} feedId={feed.id} className="h-[18px] w-[18px] rounded-[5px]" letterClass="text-[10px]" />
-        <span className="min-w-0 flex-1 truncate">{feed.title}</span>
-        <span className="text-xs text-muted">{count}</span>
-      </a>
-    </FeedMenu>
+    <a
+      href={href}
+      onClick={() => onPick?.()}
+      aria-current={selected ? 'page' : undefined}
+      className={`flex ${touch ? 'h-11 rounded-full' : 'h-[34px] rounded-lg'} items-center gap-2.5 px-2.5 text-[13.5px] no-underline ${
+        selected ? 'bg-sel-bg text-sel-fg' : 'text-text hover:bg-seg-bg'
+      }`}
+    >
+      <FeedIcon feed={feed} feedId={feed.id} className="h-[18px] w-[18px] rounded-[5px]" letterClass="text-[10px]" />
+      <span className="min-w-0 flex-1 truncate">{feed.title}</span>
+      <span className="text-xs text-muted">{count}</span>
+    </a>
   );
 }
 

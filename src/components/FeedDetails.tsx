@@ -7,11 +7,11 @@ import { useActions, useBackend, useCategories, useFeeds, useStarredCounts, useT
 import { useOnline } from '../lib/network';
 import { toast } from '../lib/toast';
 import { FeedIcon } from './FeedIcon';
-import { UnsubscribeConfirm, useUnsubscribeFeed } from './FeedMenu';
+import { UnsubscribeConfirm, useUnsubscribeFeed } from './Unsubscribe';
 import { Sheet, SheetClose } from './Sheet';
 import { Field, inputClass, Notice } from './ui';
 
-// ---- Which feed's details are open (one sheet for the whole screen, opened from any sidebar or the app bar) ----
+// ---- Which feed's details are open (one sheet for the whole screen, opened from the feed's name in the bottom bar) ----
 
 let openFeedId: string | null = null;
 const listeners = new Set<() => void>();

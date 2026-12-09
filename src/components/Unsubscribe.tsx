@@ -1,45 +1,7 @@
-import type { ReactNode } from 'react';
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
-import * as ContextMenu from '@radix-ui/react-context-menu';
-import { Info } from 'lucide-react';
 import type { Feed, Filter, Scope } from '../api/types';
 import { useActions, useSidebarModel, useStarredCounts, useTotalCounts } from '../hooks/data';
 import { navigate, routeHash } from '../lib/route';
-
-const itemClass =
-  'flex h-9 w-full cursor-default items-center gap-2.5 rounded-[7px] px-2.5 text-sm font-medium outline-none data-[highlighted]:bg-seg-bg';
-
-/**
- * A feed's menu: right-click (mouse) or long-press (touch) on `children`, which must be a single element
- * that takes a ref (it becomes the trigger, and gets data-state="open" while the menu is open).
- */
-export function FeedMenu({
-  feed,
-  onDetails,
-  children,
-}: {
-  feed: Feed;
-  onDetails(feed: Feed): void;
-  children: ReactNode;
-}) {
-  return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Content
-          aria-label={feed.title}
-          collisionPadding={8}
-          className="z-50 w-[230px] rounded-[10px] border border-border bg-bg p-[5px] shadow-[0_12px_32px_rgb(0_0_0/0.18)]"
-        >
-          <ContextMenu.Item onSelect={() => onDetails(feed)} className={`${itemClass} text-text`}>
-            <Info size={16} aria-hidden />
-            Feed details…
-          </ContextMenu.Item>
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
-  );
-}
 
 /** "Unsubscribe from X?" — always asked, because the server deletes the feed's articles, starred ones included. */
 export function UnsubscribeConfirm({ feed, onConfirm, onClose }: { feed: Feed; onConfirm(): void; onClose(): void }) {

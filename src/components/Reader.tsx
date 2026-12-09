@@ -348,6 +348,8 @@ export function Reader({ connection }: { connection: ConnectionConfig }) {
     const cat = model?.categories.find((c) => c.id === f?.categoryId);
     if (cat) parent = `${cat.title} · `;
   }
+  // Viewing one feed: its name in the bar opens its details.
+  const detailsFeed = scope.kind === 'feed' && feedsById.has(scope.id) ? scope.id : null;
   const scopeFeeds = useMemo(() => (feeds ? feedsInScope(scope, feeds) : new Set<string>()), [viewKey, feeds]); // eslint-disable-line react-hooks/exhaustive-deps
   const unreadInScope = [...scopeFeeds].reduce((n, id) => n + (unread?.[id] ?? 0), 0);
 
@@ -444,9 +446,16 @@ export function Reader({ connection }: { connection: ConnectionConfig }) {
             >
               <Menu size={22} aria-hidden />
             </button>
-            {/* Phone: the name also opens the drawer. */}
-            <button onClick={() => setDrawerOpen(true)} className="flex h-11 min-w-0 flex-1 flex-col justify-center text-left md:hidden">
-              <span className="max-w-full truncate text-base font-bold tracking-[-0.01em]">{heading}</span>
+            {/* Phone: the name opens a feed's details, or the drawer for a category or everything. */}
+            <button
+              onClick={() => (detailsFeed ? showFeedDetails(detailsFeed) : setDrawerOpen(true))}
+              aria-label={detailsFeed ? `${heading}: feed details` : undefined}
+              className="flex h-11 min-w-0 flex-1 flex-col justify-center text-left md:hidden"
+            >
+              <span className="flex max-w-full items-center gap-1">
+                <span className="truncate text-base font-bold tracking-[-0.01em]">{heading}</span>
+                {detailsFeed && <Info size={14} aria-hidden className="flex-none text-muted2" />}
+              </span>
               <span className="max-w-full truncate text-xs text-muted">
                 {parent}
                 {unreadInScope} unread
@@ -454,21 +463,26 @@ export function Reader({ connection }: { connection: ConnectionConfig }) {
             </button>
             <div className="hidden min-w-0 flex-1 items-baseline gap-2.5 md:flex">
               {/* The name keeps its width; the count beside it gives way first when space is short. */}
-              <h1 className="m-0 max-w-full flex-none truncate text-[17px] font-bold tracking-[-0.01em]">{heading}</h1>
+              {/* A feed's name is a button whose hover background lines up with the text, hence -ml-2 with its px-2. */}
+              <h1 className={`m-0 flex max-w-full min-w-0 flex-none text-[17px] font-bold tracking-[-0.01em] ${detailsFeed ? '-ml-2' : ''}`}>
+                {detailsFeed ? (
+                  <button
+                    onClick={() => showFeedDetails(detailsFeed)}
+                    aria-label={`${heading}: feed details`}
+                    title="Feed details"
+                    className="-my-1 flex max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 hover:bg-seg-bg"
+                  >
+                    <span className="truncate">{heading}</span>
+                    <Info size={15} aria-hidden className="flex-none text-muted2" />
+                  </button>
+                ) : (
+                  <span className="truncate">{heading}</span>
+                )}
+              </h1>
               <span className="min-w-0 truncate text-[13px] text-muted">
                 {parent}
                 {unreadInScope} unread
               </span>
-              {scope.kind === 'feed' && feedsById.has(scope.id) && (
-                <button
-                  onClick={() => showFeedDetails(scope.id)}
-                  aria-label="Feed details"
-                  title="Feed details"
-                  className="flex h-8 w-8 flex-none items-center justify-center self-center rounded-lg text-muted2 hover:bg-seg-bg hover:text-text"
-                >
-                  <Info size={17} aria-hidden />
-                </button>
-              )}
             </div>
             <FilterTabs filter={filter} scope={scope} />
             <button
