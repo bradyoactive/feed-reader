@@ -86,7 +86,9 @@ Behaviour worth knowing:
   the server's reason in a red box there, and a warning icon in the sidebar (it stays listed under Unread so the
   warning is seen). Paused feeds get a pause icon. Below the addresses are the server's fetch settings: download
   full articles, pause updates, skip/keep filters (regular expressions), and sign-in and user agent for the feed.
-  They're read fresh from the server each time the details open.
+  Settings the server has away from their defaults are shown; the rest are under **More settings**. They're read
+  fresh from the server each time the details open, so they need a connection (feed passwords aren't stored on the
+  device).
 - Adding a feed, editing its details and unsubscribing need a connection. Articles open on their own site, which needs one too.
 - **Read above / below** act on the articles loaded in the current view, in on-screen order.
 - **Mark all read** marks the articles loaded in the current view read (anything further down that isn't loaded yet

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CircleAlert, CirclePause, Check, ChevronRight, Clock, Copy, ExternalLink, RefreshCw } from 'lucide-react';
 import type { CategoryChoice, Feed, FeedChanges, FeedSettings, Filter, Scope } from '../api/types';
 import { describeError, HttpError, UNCATEGORIZED } from '../api/types';
@@ -179,111 +179,151 @@ function SectionHeading({ children }: { children: ReactNode }) {
 
 const monoInput = `${inputClass} font-mono text-[14px] md:text-[13px]`;
 
-/** The server's fetch settings for a feed (Miniflux): full articles, pausing, filters and sign-in. */
+type SettingsGroup = 'Fetching' | 'Filters' | 'Sign-in and user agent';
+
+/**
+ * The server's fetch settings for a feed (Miniflux). Settings the server has away from their defaults are shown
+ * under their headings; the rest wait under "More settings". Which is which goes by the saved values, not the
+ * edits, so a field doesn't jump out of the section while it's being typed in.
+ */
 function FeedSettingsFields({
   settings,
+  saved,
   onChange,
   loading,
   loadError,
+  needsConnection,
 }: {
   settings: FeedSettings;
+  /** The server's values (defaults until they've loaded). */
+  saved: FeedSettings;
   onChange(changes: Partial<FeedSettings>): void;
   loading: boolean;
   loadError: string | null;
+  needsConnection: boolean;
 }) {
-  const off = loading || !!loadError;
-  return (
-    <>
-      <SectionHeading>Fetching</SectionHeading>
-      {loadError && <Notice tone="error">Couldn’t load this feed’s settings. {loadError}</Notice>}
-      <Switch
-        id="feed-crawler"
-        label="Download full articles"
-        hint="Your server fetches each article from its website, for feeds that only include a summary."
-        checked={settings.crawler}
-        disabled={off}
-        onChange={(crawler) => onChange({ crawler })}
-      />
-      <Switch
-        id="feed-paused"
-        label="Pause updates"
-        hint="Your server stops checking this feed. Articles you already have stay."
-        checked={settings.paused}
-        disabled={off}
-        onChange={(paused) => onChange({ paused })}
-      />
+  const off = loading || !!loadError || needsConnection;
+  const text = (id: string, key: 'blocklistRules' | 'keeplistRules' | 'userAgent' | 'username', mono: boolean, placeholder?: string) => (
+    <input
+      id={id}
+      autoComplete="off"
+      spellCheck={false}
+      disabled={off}
+      placeholder={placeholder}
+      value={settings[key]}
+      onChange={(e) => onChange({ [key]: e.target.value })}
+      className={mono ? monoInput : inputClass}
+    />
+  );
 
-      <SectionHeading>Filters</SectionHeading>
-      <Field id="feed-blocklist" label="Skip articles matching" hint="A regular expression, checked against each new article’s title, link, author and tags.">
-        <input
-          id="feed-blocklist"
-          autoComplete="off"
-          spellCheck={false}
+  const items: { group: SettingsGroup; set: boolean; node: ReactNode }[] = [
+    {
+      group: 'Fetching',
+      set: saved.crawler !== NO_SETTINGS.crawler,
+      node: (
+        <Switch
+          key="crawler"
+          id="feed-crawler"
+          label="Download full articles"
+          hint="Your server fetches each article from its website, for feeds that only include a summary."
+          checked={settings.crawler}
           disabled={off}
-          placeholder="e.g. (?i)sponsored|giveaway"
-          value={settings.blocklistRules}
-          onChange={(e) => onChange({ blocklistRules: e.target.value })}
-          className={monoInput}
+          onChange={(crawler) => onChange({ crawler })}
         />
-      </Field>
-      <Field id="feed-keeplist" label="Only keep articles matching" hint="Leave empty to keep everything that isn’t skipped.">
-        <input
-          id="feed-keeplist"
-          autoComplete="off"
-          spellCheck={false}
+      ),
+    },
+    {
+      group: 'Fetching',
+      set: saved.paused !== NO_SETTINGS.paused,
+      node: (
+        <Switch
+          key="paused"
+          id="feed-paused"
+          label="Pause updates"
+          hint="Your server stops checking this feed. Articles you already have stay."
+          checked={settings.paused}
           disabled={off}
-          placeholder="e.g. (?i)release|security"
-          value={settings.keeplistRules}
-          onChange={(e) => onChange({ keeplistRules: e.target.value })}
-          className={monoInput}
+          onChange={(paused) => onChange({ paused })}
         />
-      </Field>
-
-      <details className="group flex flex-col" open={!!(settings.username || settings.userAgent) || undefined}>
-        <summary className="-mx-1 flex h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-1 text-[12px] font-semibold tracking-wide text-muted uppercase hover:text-text [&::-webkit-details-marker]:hidden">
-          <ChevronRight size={15} aria-hidden className="transition-transform group-open:rotate-90" />
-          Sign-in and user agent
-        </summary>
-        <div className="flex flex-col gap-4 pt-1 md:gap-[18px]">
-          <span className="-mt-1 text-[12.5px] leading-snug text-muted2">For feeds behind a login, or sites that turn away unknown apps. Your server sends these when it fetches the feed.</span>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
-            <Field id="feed-username" label="Username">
-              <input
-                id="feed-username"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={off}
-                value={settings.username}
-                onChange={(e) => onChange({ username: e.target.value })}
-                className={inputClass}
-              />
-            </Field>
-            <Field id="feed-password" label="Password">
-              <input
-                id="feed-password"
-                type="password"
-                autoComplete="new-password"
-                disabled={off}
-                value={settings.password}
-                onChange={(e) => onChange({ password: e.target.value })}
-                className={inputClass}
-              />
-            </Field>
-          </div>
-          <Field id="feed-user-agent" label="User agent" hint="Leave empty for your server’s default.">
+      ),
+    },
+    {
+      group: 'Filters',
+      set: !!saved.blocklistRules,
+      node: (
+        <Field key="blocklist" id="feed-blocklist" label="Skip articles matching" hint="A regular expression, checked against each new article’s title, link, author and tags.">
+          {text('feed-blocklist', 'blocklistRules', true, 'e.g. (?i)sponsored|giveaway')}
+        </Field>
+      ),
+    },
+    {
+      group: 'Filters',
+      set: !!saved.keeplistRules,
+      node: (
+        <Field key="keeplist" id="feed-keeplist" label="Only keep articles matching" hint="Leave empty to keep everything that isn’t skipped.">
+          {text('feed-keeplist', 'keeplistRules', true, 'e.g. (?i)release|security')}
+        </Field>
+      ),
+    },
+    {
+      group: 'Sign-in and user agent',
+      // Username and password go together.
+      set: !!(saved.username || saved.password),
+      node: (
+        <div key="login" className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
+          <Field id="feed-username" label="Username">
+            {text('feed-username', 'username', false)}
+          </Field>
+          <Field id="feed-password" label="Password">
             <input
-              id="feed-user-agent"
-              autoComplete="off"
-              spellCheck={false}
+              id="feed-password"
+              type="password"
+              autoComplete="new-password"
               disabled={off}
-              placeholder="Mozilla/5.0 …"
-              value={settings.userAgent}
-              onChange={(e) => onChange({ userAgent: e.target.value })}
-              className={monoInput}
+              value={settings.password}
+              onChange={(e) => onChange({ password: e.target.value })}
+              className={inputClass}
             />
           </Field>
         </div>
-      </details>
+      ),
+    },
+    {
+      group: 'Sign-in and user agent',
+      set: !!saved.userAgent,
+      node: (
+        <Field key="ua" id="feed-user-agent" label="User agent" hint="For sites that turn away unknown apps. Leave empty for your server’s default.">
+          {text('feed-user-agent', 'userAgent', true, 'Mozilla/5.0 …')}
+        </Field>
+      ),
+    },
+  ];
+
+  /** The items under their group headings, in order. */
+  const grouped = (list: typeof items) =>
+    list.map((item, i) => (
+      <Fragment key={i}>
+        {item.group !== list[i - 1]?.group && <SectionHeading>{item.group}</SectionHeading>}
+        {item.node}
+      </Fragment>
+    ));
+
+  const shown = items.filter((i) => i.set);
+  const more = items.filter((i) => !i.set);
+  return (
+    <>
+      {loadError && <Notice tone="error">Couldn’t load this feed’s settings. {loadError}</Notice>}
+      {needsConnection && <p className="text-[13px] text-muted2">Settings need a connection to your server.</p>}
+      {grouped(shown)}
+      {more.length > 0 && (
+        <details className="group flex flex-col">
+          <summary className="-mx-1 flex h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-1 text-[12px] font-semibold tracking-wide text-muted uppercase hover:text-text [&::-webkit-details-marker]:hidden">
+            <ChevronRight size={15} aria-hidden className="transition-transform group-open:rotate-90" />
+            {shown.length ? 'More settings' : 'Settings'}
+          </summary>
+          <div className="flex flex-col gap-4 md:gap-[18px]">{grouped(more)}</div>
+        </details>
+      )}
     </>
   );
 }
@@ -323,9 +363,12 @@ function useFeedSettings(feedId: string) {
   return {
     supported,
     settings,
+    saved: loaded ?? NO_SETTINGS,
     changed,
     loading: supported && !loaded && !loadError,
-    loadError: loadError ?? (supported && !loaded && !online ? 'Settings need a connection to your server.' : null),
+    loadError,
+    /** Offline before they loaded: nothing went wrong, they just can't be read yet. */
+    needsConnection: supported && !loaded && !loadError && !online,
     edit: (c: Partial<FeedSettings>) => setEdits((e) => ({ ...e, ...c })),
   };
 }
@@ -480,7 +523,7 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
         </Field>
 
         {fetching.supported && (
-          <FeedSettingsFields settings={fetching.settings} onChange={fetching.edit} loading={fetching.loading} loadError={fetching.loadError} />
+          <FeedSettingsFields settings={fetching.settings} saved={fetching.saved} onChange={fetching.edit} loading={fetching.loading} loadError={fetching.loadError} needsConnection={fetching.needsConnection} />
         )}
       </div>
 
