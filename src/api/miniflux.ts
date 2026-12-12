@@ -2,7 +2,7 @@ import { chunks, tally } from '../lib/collections';
 import { parseArticle } from '../lib/html';
 import { joinUrl, request } from './http';
 import { UNCATEGORIZED } from './types';
-import type { Backend, Category, CategoryChoice, FeedChanges, FeedField, Changes, ChangesQuery, Entry, EntryPage, EntryQuery, EntryRef, Feed, Filter, Scope } from './types';
+import type { Backend, Category, CategoryChoice, FeedChanges, FeedField, FeedSettings, Changes, ChangesQuery, Entry, EntryPage, EntryQuery, EntryRef, Feed, Filter, Scope } from './types';
 
 const PAGE_SIZE = 50;
 const CHANGES_PAGE = 250;
@@ -17,7 +17,25 @@ export interface MinifluxConfig {
 }
 
 interface MfCategory { id: number; title: string }
-interface MfFeed { id: number; title: string; site_url: string; feed_url: string; category?: MfCategory | null; icon?: { icon_id: number } | null }
+interface MfFeed {
+  id: number;
+  title: string;
+  site_url: string;
+  feed_url: string;
+  category?: MfCategory | null;
+  icon?: { icon_id: number } | null;
+  /** "0001-01-01T00:00:00Z" until the first fetch. */
+  checked_at?: string;
+  parsing_error_count?: number;
+  parsing_error_message?: string;
+  disabled?: boolean;
+  crawler?: boolean;
+  blocklist_rules?: string;
+  keeplist_rules?: string;
+  user_agent?: string;
+  username?: string;
+  password?: string;
+}
 interface MfEnclosure { url: string; mime_type: string }
 interface MfEntry {
   id: number;
@@ -67,6 +85,27 @@ export function toEntry(e: MfEntry): Entry {
   };
 }
 
+/** Last fetch time, error and paused state from a Miniflux feed; fields left out when there's nothing to say. */
+export function feedStatus(f: MfFeed): Pick<Feed, 'checkedAt' | 'error' | 'paused'> {
+  const checked = f.checked_at ? Date.parse(f.checked_at) : NaN;
+  const count = f.parsing_error_count ?? 0;
+  return {
+    ...(checked > 0 && { checkedAt: checked }),
+    ...(count > 0 && { error: { count, message: f.parsing_error_message?.trim() || 'The server couldn’t fetch this feed.' } }),
+    ...(f.disabled && { paused: true }),
+  };
+}
+
+const SETTING_FIELDS: Record<keyof FeedSettings, keyof MfFeed> = {
+  crawler: 'crawler',
+  paused: 'disabled',
+  blocklistRules: 'blocklist_rules',
+  keeplistRules: 'keeplist_rules',
+  userAgent: 'user_agent',
+  username: 'username',
+  password: 'password',
+};
+
 export class MinifluxBackend implements Backend {
   readonly kind = 'miniflux' as const;
   readonly editableFeedFields: ReadonlySet<FeedField> = new Set(['title', 'category', 'feedUrl', 'siteUrl']);
@@ -94,7 +133,26 @@ export class MinifluxBackend implements Backend {
       siteUrl: f.site_url,
       feedUrl: f.feed_url,
       iconId: f.icon?.icon_id ? String(f.icon.icon_id) : undefined,
+      ...feedStatus(f),
     }));
+  }
+
+  async getFeedSettings(feedId: string): Promise<FeedSettings> {
+    const f = await this.call<MfFeed>(`/v1/feeds/${feedId}`);
+    return {
+      crawler: !!f.crawler,
+      paused: !!f.disabled,
+      blocklistRules: f.blocklist_rules ?? '',
+      keeplistRules: f.keeplist_rules ?? '',
+      userAgent: f.user_agent ?? '',
+      username: f.username ?? '',
+      password: f.password ?? '',
+    };
+  }
+
+  async refreshFeed(feedId: string): Promise<void> {
+    // Miniflux fetches the feed before answering, so the feed list read after this shows the outcome.
+    await this.call(`/v1/feeds/${feedId}/refresh`, { method: 'PUT' });
   }
 
   async getFeedIcon(iconId: string): Promise<string | null> {
@@ -240,8 +298,9 @@ export class MinifluxBackend implements Backend {
     await this.call(`/v1/feeds/${feedId}`, { method: 'DELETE' });
   }
 
-  async updateFeed(feed: Feed, { title, category, feedUrl, siteUrl }: FeedChanges): Promise<void> {
+  async updateFeed(feed: Feed, { title, category, feedUrl, siteUrl, settings }: FeedChanges): Promise<void> {
     const body: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(settings ?? {})) body[SETTING_FIELDS[key as keyof FeedSettings]] = value;
     if (title != null) body.title = title;
     if (feedUrl != null) body.feed_url = feedUrl;
     if (siteUrl != null) body.site_url = siteUrl;

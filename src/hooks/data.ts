@@ -228,6 +228,8 @@ export interface Actions {
   unsubscribe(feed: Feed): void;
   /** Changes a feed's details on the server, then reloads the feed list; rejects with the server's reason. */
   editFeed(feed: Feed, changes: FeedChanges): Promise<void>;
+  /** Asks the server to fetch a feed now, then syncs; rejects with the server's reason. */
+  refreshFeed(feed: Feed): Promise<void>;
 }
 
 /** Every change applies on the device first, then goes to the server (see store/sync). */
@@ -255,6 +257,7 @@ export function useActions(): Actions {
         );
       },
       editFeed: (feed, changes) => syncer.editFeed(feed, changes),
+      refreshFeed: (feed) => syncer.refreshFeed(feed.id),
     }),
     [syncer],
   );

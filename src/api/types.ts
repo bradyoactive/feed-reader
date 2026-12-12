@@ -19,6 +19,33 @@ export interface Feed {
   iconUrl?: string;
   /** An icon that has to be fetched through the API with your login (Miniflux); see Backend.getFeedIcon. */
   iconId?: string;
+  /** When the server last fetched the feed (ms), if it reports it. */
+  checkedAt?: number;
+  /** The server's last attempt to fetch the feed failed (Miniflux). */
+  error?: FeedError;
+  /** The server has stopped fetching the feed (Miniflux). */
+  paused?: boolean;
+}
+
+export interface FeedError {
+  message: string;
+  /** Failed attempts in a row. */
+  count: number;
+}
+
+/** How the server fetches and filters a feed: settings only some servers have (Miniflux). See Backend.getFeedSettings. */
+export interface FeedSettings {
+  /** Download each article's page from its website instead of using what the feed carries. */
+  crawler: boolean;
+  /** Stop fetching the feed. */
+  paused: boolean;
+  /** A regular expression; new articles that match are skipped. */
+  blocklistRules: string;
+  /** A regular expression; when set, only new articles that match are kept. */
+  keeplistRules: string;
+  userAgent: string;
+  username: string;
+  password: string;
 }
 
 export interface Entry {
@@ -112,6 +139,8 @@ export interface FeedChanges {
   category?: CategoryChoice;
   feedUrl?: string;
   siteUrl?: string;
+  /** Only the settings that changed; only for servers with getFeedSettings. */
+  settings?: Partial<FeedSettings>;
 }
 
 export interface Backend {
@@ -137,6 +166,10 @@ export interface Backend {
   unsubscribe(feedId: string): Promise<void>;
   /** Changes a feed's details; `changes` holds only fields in editableFeedFields. The feed keeps its id. */
   updateFeed(feed: Feed, changes: FeedChanges): Promise<void>;
+  /** The feed's fetch settings, read fresh from the server. Missing when the server has none. */
+  getFeedSettings?(feedId: string): Promise<FeedSettings>;
+  /** Asks the server to fetch the feed now. Missing when the server can't be asked. */
+  refreshFeed?(feedId: string): Promise<void>;
   /** The icon for a feed's `iconId`, as a data: URL, or null if the server has none. */
   getFeedIcon?(iconId: string): Promise<string | null>;
 }

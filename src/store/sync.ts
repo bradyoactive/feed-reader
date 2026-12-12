@@ -306,6 +306,15 @@ export class Syncer {
     await this.reloadFeeds();
   }
 
+  /** Asks the server to fetch a feed now, then syncs so its new articles, status and counts show. */
+  async refreshFeed(feedId: string): Promise<void> {
+    if (!this.backend.refreshFeed) throw new Error('Your server can’t be asked to refresh a feed.');
+    await this.backend.refreshFeed(feedId);
+    // A sync already under way may have read the feed list before the refresh; let it finish, then start one.
+    await this.running?.catch(() => {});
+    await this.sync();
+  }
+
   private async reloadFeeds() {
     const asked = Date.now();
     const [categories, feeds, unread, total] = await Promise.all([

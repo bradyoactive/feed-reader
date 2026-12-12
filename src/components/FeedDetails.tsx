@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Check, Copy, ExternalLink } from 'lucide-react';
-import type { CategoryChoice, Feed, FeedChanges, Filter, Scope } from '../api/types';
-import { describeError, UNCATEGORIZED } from '../api/types';
+import { CircleAlert, CirclePause, Check, ChevronRight, Clock, Copy, ExternalLink, RefreshCw } from 'lucide-react';
+import type { CategoryChoice, Feed, FeedChanges, FeedSettings, Filter, Scope } from '../api/types';
+import { describeError, HttpError, UNCATEGORIZED } from '../api/types';
+import { timeAgo } from '../lib/dates';
 import { withScheme } from '../api/http';
 import { useActions, useBackend, useCategories, useFeeds } from '../hooks/data';
 import { useOnline } from '../lib/network';
@@ -9,7 +10,7 @@ import { navigate, routeHash } from '../lib/route';
 import { toast } from '../lib/toast';
 import { UnsubscribeConfirm, useUnsubscribeFeed } from './Unsubscribe';
 import { Sheet, SheetClose } from './Sheet';
-import { Field, inputClass, Notice } from './ui';
+import { Field, inputClass, Notice, Switch } from './ui';
 
 // ---- Opening and closing: the details are a page in the history (#/feed/<name>/details) ----
 
@@ -82,6 +83,253 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
+/** Re-renders every 30 seconds, so "5 minutes ago" stays true while the sheet is open. */
+function useMinuteTick() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(id);
+  }, []);
+}
+
+/**
+ * When the server last fetched the feed and whether that worked, with a button to fetch it now. A feed the
+ * server keeps failing to fetch gets a red box with the server's reason.
+ */
+function FeedStatusPanel({ feed }: { feed: Feed }) {
+  const backend = useBackend();
+  const { refreshFeed } = useActions();
+  const online = useOnline();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useMinuteTick();
+  const canRefresh = !!backend.refreshFeed;
+  if (!canRefresh && !feed.checkedAt && !feed.error && !feed.paused) return null;
+
+  async function refresh() {
+    setBusy(true);
+    setError(null);
+    try {
+      await refreshFeed(feed);
+    } catch (err) {
+      // When the server tried and failed, the feed's own error (reloaded by then) says why.
+      if (!(err instanceof HttpError && err.status >= 500)) setError(describeError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const checked = feed.checkedAt ? timeAgo(feed.checkedAt) : null;
+  const broken = feed.error && !feed.paused;
+  const button = canRefresh && (
+    <button
+      type="button"
+      onClick={refresh}
+      disabled={busy || !online}
+      title={online ? 'Ask your server to fetch this feed now' : 'Refreshing needs a connection to your server'}
+      className={`flex h-10 flex-none items-center gap-1.5 rounded-[10px] px-3 text-[14px] font-semibold disabled:opacity-50 md:h-8 md:rounded-lg md:px-2.5 md:text-[13px] ${
+        broken ? 'bg-err-fg/10 text-err-fg enabled:hover:bg-err-fg/15' : 'text-accent enabled:hover:bg-seg-bg'
+      }`}
+    >
+      <RefreshCw size={15} aria-hidden className={busy ? 'animate-spin' : ''} />
+      {busy ? 'Refreshing…' : broken ? 'Try again' : 'Refresh'}
+    </button>
+  );
+
+  return (
+    <div className="flex flex-col gap-2">
+      {broken ? (
+        <div role="status" className="flex flex-col gap-2.5 rounded-xl bg-err-bg px-3.5 py-3 text-err-fg">
+          <div className="flex gap-2.5">
+            <CircleAlert size={18} aria-hidden className="mt-px flex-none" />
+            <div className="flex min-w-0 flex-col gap-1">
+              <span className="text-[14px] font-semibold">Your server can’t update this feed</span>
+              <span className="text-[13px] leading-snug break-words">{feed.error!.message}</span>
+              <span className="text-[12.5px] opacity-80">
+                Failed {feed.error!.count === 1 ? 'once' : `${feed.error!.count} times in a row`}
+                {checked && ` · last tried ${checked}`}
+              </span>
+            </div>
+          </div>
+          {button && <div className="flex justify-end">{button}</div>}
+        </div>
+      ) : (
+        <div className="flex min-h-12 items-center gap-2.5 rounded-xl border border-border py-1 pr-1 pl-3.5 md:min-h-11">
+          {feed.paused ? <CirclePause size={17} aria-hidden className="flex-none text-muted2" /> : <Clock size={17} aria-hidden className="flex-none text-muted2" />}
+          <span className="min-w-0 flex-1 text-[13.5px] text-muted2">
+            {feed.paused ? 'Updates paused' : checked ? `Checked for new articles ${checked}` : 'Not checked yet'}
+            {feed.paused && checked && ` · last checked ${checked}`}
+          </span>
+          {button}
+        </div>
+      )}
+      {error && (
+        <Notice tone="error" role="alert">
+          {error}
+        </Notice>
+      )}
+    </div>
+  );
+}
+
+/** A small heading between groups of fields. */
+function SectionHeading({ children }: { children: ReactNode }) {
+  return <h3 className="-mb-1 pt-2 text-[12px] font-semibold tracking-wide text-muted uppercase">{children}</h3>;
+}
+
+const monoInput = `${inputClass} font-mono text-[14px] md:text-[13px]`;
+
+/** The server's fetch settings for a feed (Miniflux): full articles, pausing, filters and sign-in. */
+function FeedSettingsFields({
+  settings,
+  onChange,
+  loading,
+  loadError,
+}: {
+  settings: FeedSettings;
+  onChange(changes: Partial<FeedSettings>): void;
+  loading: boolean;
+  loadError: string | null;
+}) {
+  const off = loading || !!loadError;
+  return (
+    <>
+      <SectionHeading>Fetching</SectionHeading>
+      {loadError && <Notice tone="error">Couldn’t load this feed’s settings. {loadError}</Notice>}
+      <Switch
+        id="feed-crawler"
+        label="Download full articles"
+        hint="Your server fetches each article from its website, for feeds that only include a summary."
+        checked={settings.crawler}
+        disabled={off}
+        onChange={(crawler) => onChange({ crawler })}
+      />
+      <Switch
+        id="feed-paused"
+        label="Pause updates"
+        hint="Your server stops checking this feed. Articles you already have stay."
+        checked={settings.paused}
+        disabled={off}
+        onChange={(paused) => onChange({ paused })}
+      />
+
+      <SectionHeading>Filters</SectionHeading>
+      <Field id="feed-blocklist" label="Skip articles matching" hint="A regular expression, checked against each new article’s title, link, author and tags.">
+        <input
+          id="feed-blocklist"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={off}
+          placeholder="e.g. (?i)sponsored|giveaway"
+          value={settings.blocklistRules}
+          onChange={(e) => onChange({ blocklistRules: e.target.value })}
+          className={monoInput}
+        />
+      </Field>
+      <Field id="feed-keeplist" label="Only keep articles matching" hint="Leave empty to keep everything that isn’t skipped.">
+        <input
+          id="feed-keeplist"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={off}
+          placeholder="e.g. (?i)release|security"
+          value={settings.keeplistRules}
+          onChange={(e) => onChange({ keeplistRules: e.target.value })}
+          className={monoInput}
+        />
+      </Field>
+
+      <details className="group flex flex-col" open={!!(settings.username || settings.userAgent) || undefined}>
+        <summary className="-mx-1 flex h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-1 text-[12px] font-semibold tracking-wide text-muted uppercase hover:text-text [&::-webkit-details-marker]:hidden">
+          <ChevronRight size={15} aria-hidden className="transition-transform group-open:rotate-90" />
+          Sign-in and user agent
+        </summary>
+        <div className="flex flex-col gap-4 pt-1 md:gap-[18px]">
+          <span className="-mt-1 text-[12.5px] leading-snug text-muted2">For feeds behind a login, or sites that turn away unknown apps. Your server sends these when it fetches the feed.</span>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
+            <Field id="feed-username" label="Username">
+              <input
+                id="feed-username"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={off}
+                value={settings.username}
+                onChange={(e) => onChange({ username: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+            <Field id="feed-password" label="Password">
+              <input
+                id="feed-password"
+                type="password"
+                autoComplete="new-password"
+                disabled={off}
+                value={settings.password}
+                onChange={(e) => onChange({ password: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+          <Field id="feed-user-agent" label="User agent" hint="Leave empty for your server’s default.">
+            <input
+              id="feed-user-agent"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={off}
+              placeholder="Mozilla/5.0 …"
+              value={settings.userAgent}
+              onChange={(e) => onChange({ userAgent: e.target.value })}
+              className={monoInput}
+            />
+          </Field>
+        </div>
+      </details>
+    </>
+  );
+}
+
+const NO_SETTINGS: FeedSettings = { crawler: false, paused: false, blocklistRules: '', keeplistRules: '', userAgent: '', username: '', password: '' };
+
+/** The feed's settings from the server (read each time the sheet opens), and the user's edits to them. */
+function useFeedSettings(feedId: string) {
+  const backend = useBackend();
+  const online = useOnline();
+  const supported = !!backend.getFeedSettings;
+  const [loaded, setLoaded] = useState<FeedSettings | null>(null);
+  const [edits, setEdits] = useState<Partial<FeedSettings>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supported || loaded || !online) return;
+    let live = true;
+    setLoadError(null);
+    backend.getFeedSettings!(feedId).then(
+      (s) => live && setLoaded(s),
+      (err: unknown) => live && setLoadError(describeError(err)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [backend, feedId, supported, loaded, online]);
+
+  const settings = { ...(loaded ?? NO_SETTINGS), ...edits };
+  // Only what differs from the server's values.
+  const changed: Partial<FeedSettings> = {};
+  if (loaded) {
+    for (const key of Object.keys(edits) as (keyof FeedSettings)[]) {
+      if (settings[key] !== loaded[key]) Object.assign(changed, { [key]: typeof settings[key] === 'string' ? (settings[key] as string).trim() : settings[key] });
+    }
+  }
+  return {
+    supported,
+    settings,
+    changed,
+    loading: supported && !loaded && !loadError,
+    loadError: loadError ?? (supported && !loaded && !online ? 'Settings need a connection to your server.' : null),
+    edit: (c: Partial<FeedSettings>) => setEdits((e) => ({ ...e, ...c })),
+  };
+}
+
 /** "Name · Category · Feed address · Website", editable where the server allows it. */
 function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone(): void; onUnsubscribe(): void }) {
   const backend = useBackend();
@@ -98,6 +346,7 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
   const [siteUrl, setSiteUrl] = useState(feed.siteUrl ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fetching = useFeedSettings(feed.id);
 
   // What would be sent: only fields that changed (and that this server can change).
   const changes: FeedChanges = {};
@@ -107,6 +356,7 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
   }
   if (editable.has('feedUrl') && feedUrl.trim() !== (feed.feedUrl ?? '')) changes.feedUrl = withScheme(feedUrl.trim());
   if (editable.has('siteUrl') && siteUrl.trim() !== (feed.siteUrl ?? '')) changes.siteUrl = withScheme(siteUrl.trim());
+  if (Object.keys(fetching.changed).length) changes.settings = fetching.changed;
   const dirty = Object.keys(changes).length > 0;
 
   async function submit(e: FormEvent) {
@@ -136,6 +386,8 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
     // The fields scroll; the message and buttons stay put at the bottom.
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="-mx-[18px] flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-[18px] pt-3 pb-5 md:-mx-6 md:gap-[18px] md:px-6 md:pt-4">
+        <FeedStatusPanel feed={feed} />
+
         <Field id="feed-title" label="Name" hint={editable.has('title') ? undefined : readOnlyHint}>
           <input
             id="feed-title"
@@ -226,6 +478,10 @@ function FeedDetailsForm({ feed, onDone, onUnsubscribe }: { feed: Feed; onDone()
             />
           </WithAction>
         </Field>
+
+        {fetching.supported && (
+          <FeedSettingsFields settings={fetching.settings} onChange={fetching.edit} loading={fetching.loading} loadError={fetching.loadError} />
+        )}
       </div>
 
       <div className="-mx-[18px] flex flex-none flex-col gap-3 border-t border-border px-[18px] pt-3 pb-[max(12px,env(safe-area-inset-bottom))] md:-mx-6 md:px-6 md:pt-4 md:pb-0">

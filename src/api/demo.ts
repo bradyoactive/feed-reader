@@ -1,5 +1,5 @@
 import { tally } from '../lib/collections';
-import type { Backend, Category, CategoryChoice, Changes, ChangesQuery, Entry, EntryPage, EntryQuery, EntryRef, Feed, FeedChanges, FeedField } from './types';
+import type { Backend, Category, CategoryChoice, Changes, ChangesQuery, Entry, EntryPage, EntryQuery, EntryRef, Feed, FeedChanges, FeedField, FeedSettings } from './types';
 
 /** An in-memory server with sample data, so the UI can be tried without a real account. */
 
@@ -37,7 +37,17 @@ for (const f of FEEDS) {
   f.iconUrl = ICONS[f.id];
   f.siteUrl = `https://${slug}.example.com/`;
   f.feedUrl = `https://${slug}.example.com/feed.xml`;
+  f.checkedAt = Date.now() - (8 + FEEDS.indexOf(f) * 3) * 60_000;
 }
+
+// One feed that keeps failing and one that's paused, to show how those look.
+Object.assign(FEEDS.find((f) => f.id === 'fl')!, {
+  error: { count: 6, message: 'Unable to fetch this resource (Status Code = 404)' },
+  checkedAt: Date.now() - 2 * 3600_000,
+});
+Object.assign(FEEDS.find((f) => f.id === 'gm')!, { paused: true, checkedAt: Date.now() - 4 * 86_400_000 });
+
+const DEFAULT_SETTINGS: FeedSettings = { crawler: false, paused: false, blocklistRules: '', keeplistRules: '', userAgent: '', username: '', password: '' };
 
 const SAMPLES: [string, string, string][] = [
   ['kw', 'Rewriting the scheduler: what changed this cycle, and why interactive latency finally feels different on desktop machines', 'The new scheduling class landed after three years of review. We walk through the design trade-offs, the benchmarks maintainers actually trusted, and the handful of workloads that still regress — plus how to tell whether your own machine is affected and which knobs are worth touching before you file a bug.'],
@@ -96,6 +106,23 @@ export class DemoBackend implements Backend {
   private categories = CATEGORIES.map((c) => ({ ...c }));
   private feeds = FEEDS.map((f) => ({ ...f }));
   private added = 0;
+  private settings = new Map<string, FeedSettings>([
+    ['gm', { ...DEFAULT_SETTINGS, paused: true }],
+    ['kw', { ...DEFAULT_SETTINGS, crawler: true, blocklistRules: '(?i)sponsored|webinar' }],
+  ]);
+
+  async getFeedSettings(feedId: string): Promise<FeedSettings> {
+    await wait(250);
+    return { ...(this.settings.get(feedId) ?? DEFAULT_SETTINGS) };
+  }
+
+  async refreshFeed(feedId: string): Promise<void> {
+    await wait(900);
+    const f = this.feeds.find((x) => x.id === feedId);
+    if (!f) throw new Error('That feed no longer exists.');
+    // The demo's broken feed fixes itself when asked, so both outcomes can be seen.
+    Object.assign(f, { checkedAt: Date.now(), error: undefined });
+  }
 
   async subscribe(url: string, category: CategoryChoice): Promise<string> {
     await wait(400);
@@ -117,7 +144,7 @@ export class DemoBackend implements Backend {
     return id;
   }
 
-  async updateFeed(feed: Feed, { title, category, feedUrl, siteUrl }: FeedChanges): Promise<void> {
+  async updateFeed(feed: Feed, { title, category, feedUrl, siteUrl, settings }: FeedChanges): Promise<void> {
     await wait(300);
     const f = this.feeds.find((x) => x.id === feed.id);
     if (!f) throw new Error('That feed no longer exists.');
@@ -137,6 +164,11 @@ export class DemoBackend implements Backend {
       }
     }
     Object.assign(f, title != null && { title }, feedUrl != null && { feedUrl }, siteUrl != null && { siteUrl });
+    if (settings) {
+      const next = { ...(this.settings.get(f.id) ?? DEFAULT_SETTINGS), ...settings };
+      this.settings.set(f.id, next);
+      f.paused = next.paused || undefined;
+    }
   }
 
   async unsubscribe(feedId: string): Promise<void> {

@@ -81,6 +81,12 @@ Behaviour worth knowing:
   category, feed address and website, and lets you change them; Unsubscribing is there too. Miniflux lets you
   change all four; Google Reader API servers only the name and category, so the addresses are read-only there.
   It has its own address (`#/feed/<name>/details`), so Back closes it.
+- **Feed status and settings (Miniflux)**: Feed details shows when your server last checked the feed, with a
+  **Refresh** button that has it fetch the feed now and then syncs. A feed the server keeps failing to fetch shows
+  the server's reason in a red box there, and a warning icon in the sidebar (it stays listed under Unread so the
+  warning is seen). Paused feeds get a pause icon. Below the addresses are the server's fetch settings: download
+  full articles, pause updates, skip/keep filters (regular expressions), and sign-in and user agent for the feed.
+  They're read fresh from the server each time the details open.
 - Adding a feed, editing its details and unsubscribing need a connection. Articles open on their own site, which needs one too.
 - **Read above / below** act on the articles loaded in the current view, in on-screen order.
 - **Mark all read** marks the articles loaded in the current view read (anything further down that isn't loaded yet

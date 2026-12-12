@@ -185,6 +185,43 @@ describe('miniflux', () => {
     ]);
   });
 
+  it('reads when a feed was last checked, its error and whether it is paused', async () => {
+    mockFetch(() => [
+      { id: 1, title: 'Fine', site_url: '', feed_url: '', checked_at: '2026-12-01T10:00:00Z', parsing_error_count: 0, parsing_error_message: '' },
+      { id: 2, title: 'Broken', site_url: '', feed_url: '', checked_at: '2026-12-01T10:00:00Z', parsing_error_count: 3, parsing_error_message: 'Status Code = 404' },
+      { id: 3, title: 'Paused', site_url: '', feed_url: '', checked_at: '0001-01-01T00:00:00Z', disabled: true },
+    ]);
+    const [fine, broken, paused] = await new MinifluxBackend(config).getFeeds();
+    expect(fine).not.toHaveProperty('error');
+    expect(fine.checkedAt).toBe(Date.parse('2026-12-01T10:00:00Z'));
+    expect(broken.error).toEqual({ count: 3, message: 'Status Code = 404' });
+    expect(paused).toMatchObject({ paused: true });
+    expect(paused).not.toHaveProperty('checkedAt');
+  });
+
+  it('reads a feed’s settings and sends only the changed ones under Miniflux’s names', async () => {
+    const calls: { path: string; method?: string; body?: unknown }[] = [];
+    mockFetch((url, init) => {
+      calls.push({ path: url.pathname, method: init.method, body: init.body && JSON.parse(String(init.body)) });
+      return { id: 3, crawler: true, disabled: false, blocklist_rules: 'ad', keeplist_rules: '', user_agent: '', username: 'u', password: 'p' };
+    });
+    const b = new MinifluxBackend(config);
+    expect(await b.getFeedSettings('3')).toEqual({ crawler: true, paused: false, blocklistRules: 'ad', keeplistRules: '', userAgent: '', username: 'u', password: 'p' });
+    await b.updateFeed({ id: '3', title: 'A', categoryId: '1' }, { settings: { paused: true, blocklistRules: '' } });
+    expect(calls).toEqual([
+      { path: '/v1/feeds/3', method: undefined, body: undefined },
+      { path: '/v1/feeds/3', method: 'PUT', body: { disabled: true, blocklist_rules: '' } },
+    ]);
+  });
+
+  it('refreshes a feed with PUT', async () => {
+    const f = mockFetch(() => undefined);
+    await new MinifluxBackend(config).refreshFeed('42');
+    const [url, init] = f.mock.calls[0];
+    expect(String(url)).toBe('https://rss.test/v1/feeds/42/refresh');
+    expect(init!.method).toBe('PUT');
+  });
+
   it('unsubscribes with DELETE', async () => {
     const f = mockFetch(() => undefined);
     await new MinifluxBackend(config).unsubscribe('42');

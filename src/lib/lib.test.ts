@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Entry } from '../api/types';
 import { chunks, tally } from './collections';
-import { dayLabel, groupByDay } from './dates';
+import { dayLabel, groupByDay, timeAgo } from './dates';
 import { parseArticle, safeUrl } from './html';
 import { parseHash, routeHash, scopeExists, setRouteNames, slugify } from './route';
 import { nextScope } from './scopes';
@@ -180,5 +180,16 @@ describe('nextScope', () => {
   it('has no next for All, or when nothing else has anything', () => {
     expect(nextScope({ kind: 'all' }, order, () => true)).toBeNull();
     expect(nextScope({ kind: 'feed', id: 'a' }, order, () => false)).toBeNull();
+  });
+});
+
+describe('timeAgo', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  it('says how long ago, in the largest whole unit', () => {
+    expect(timeAgo(now - 20_000, now)).toBe('just now');
+    expect(timeAgo(now - 60_000, now)).toBe('1 minute ago');
+    expect(timeAgo(now - 59 * 60_000, now)).toBe('59 minutes ago');
+    expect(timeAgo(now - 2 * 3600_000, now)).toBe('2 hours ago');
+    expect(timeAgo(now - 30 * 3600_000, now)).toBe('1 day ago');
   });
 });

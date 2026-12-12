@@ -52,3 +52,13 @@ export function groupByDay(entries: Entry[], now = Date.now()): DayGroup[] {
   }
   return groups;
 }
+
+/** "just now", "5 minutes ago", "2 hours ago", "4 days ago". */
+export function timeAgo(t: number, now = Date.now()): string {
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+  const mins = Math.floor((now - t) / 60_000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return plural(mins, 'minute');
+  const hours = Math.floor(mins / 60);
+  return hours < 24 ? plural(hours, 'hour') : plural(Math.floor(hours / 24), 'day');
+}

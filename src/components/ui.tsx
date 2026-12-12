@@ -30,3 +30,45 @@ export function Notice({ tone, role, children }: { tone: 'error' | 'ok'; role?: 
     </div>
   );
 }
+
+/** An on/off setting: a label (and hint) with a switch at the end of the row; the whole row toggles it. */
+export function Switch({
+  id,
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint?: ReactNode;
+  checked: boolean;
+  disabled?: boolean;
+  onChange(checked: boolean): void;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <label htmlFor={id} className={`flex min-w-0 flex-1 flex-col gap-0.5 ${disabled ? '' : 'cursor-pointer'}`}>
+        <span className="text-[14.5px] font-medium">{label}</span>
+        {hint && <span className="text-[12.5px] leading-snug text-muted2">{hint}</span>}
+      </label>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className="relative mt-0.5 h-[28px] w-[46px] flex-none rounded-full bg-input-border transition-colors aria-checked:bg-accent disabled:opacity-40 md:h-6 md:w-10"
+      >
+        <span
+          aria-hidden
+          className={`absolute top-[3px] left-[3px] h-[22px] w-[22px] rounded-full bg-white shadow-sm transition-transform md:h-[18px] md:w-[18px] ${
+            checked ? 'translate-x-[18px] md:translate-x-4' : ''
+          }`}
+        />
+      </button>
+    </div>
+  );
+}

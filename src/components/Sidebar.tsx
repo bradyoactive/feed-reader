@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, CloudOff, Inbox, Monitor, Moon, Plus, RefreshCw, Rss, SlidersHorizontal, Sun } from 'lucide-react';
+import { ChevronRight, CircleAlert, CirclePause, CloudOff, Inbox, Monitor, Moon, Plus, RefreshCw, Rss, SlidersHorizontal, Sun } from 'lucide-react';
 import { connectionLabel } from '../api';
 import type { Feed, Filter, Scope } from '../api/types';
 import { useActions, usePendingCount, useSidebarCounts, useSidebarModel, useSyncState, useSyncStatus } from '../hooks/data';
@@ -97,7 +97,18 @@ function FeedRow({ feed, href, selected, count, touch, onPick }: FeedRowProps) {
       }`}
     >
       <FeedIcon feed={feed} feedId={feed.id} className="h-[18px] w-[18px] rounded-[5px]" letterClass="text-[10px]" />
-      <span className="min-w-0 flex-1 truncate">{feed.title}</span>
+      <span className={`min-w-0 flex-1 truncate ${feed.paused ? 'text-muted2' : ''}`}>{feed.title}</span>
+      {feed.error && !feed.paused ? (
+        <span title={`Your server can’t update this feed: ${feed.error.message}`} className="flex text-err-fg">
+          <CircleAlert size={14} aria-label="Can’t update" />
+        </span>
+      ) : (
+        feed.paused && (
+          <span title="Updates paused" className="flex text-muted">
+            <CirclePause size={14} aria-label="Paused" />
+          </span>
+        )
+      )}
       <span className="text-xs text-muted">{count}</span>
     </a>
   );
@@ -136,7 +147,9 @@ export function Sidebar({ scope, filter, connection, onPick, touch }: Props) {
   // Feeds that have had items during this view stay listed until the view changes,
   // so the sidebar doesn't shuffle while you read.
   const keep = useVisitMemory(`${scopeKey(scope)}|${filter}`);
-  const feedVisible = (id: string) => filter === 'all' || keep(id, (counts[id] ?? 0) > 0) || (scope.kind === 'feed' && scope.id === id);
+  // A feed the server can't update stays listed under Unread too, so its warning is seen.
+  const feedVisible = (f: Feed) =>
+    filter === 'all' || keep(f.id, (counts[f.id] ?? 0) > 0) || (scope.kind === 'feed' && scope.id === f.id) || (filter === 'unread' && !!f.error && !f.paused);
 
   const isSel = (s: Scope) => scopeKey(s) === scopeKey(scope);
   const rowH = touch ? 'h-11' : 'h-9';
@@ -193,7 +206,7 @@ export function Sidebar({ scope, filter, connection, onPick, touch }: Props) {
           <div className="px-2.5 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">Categories</div>
           {!model && <div className="px-2.5 py-2 text-sm text-muted">Loading…</div>}
           {model?.categories.map((cat) => {
-            const feeds = (model.feedsByCategory.get(cat.id) ?? []).filter((f) => feedVisible(f.id));
+            const feeds = (model.feedsByCategory.get(cat.id) ?? []).filter(feedVisible);
             const isOpen = open.includes(cat.id);
             const catScope: Scope = { kind: 'category', id: cat.id };
             const catCount = (model.feedsByCategory.get(cat.id) ?? []).reduce((n, f) => n + (counts[f.id] ?? 0), 0);
